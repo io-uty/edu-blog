@@ -1,192 +1,284 @@
 <title>뚝딱 사용설명서</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
 <style>
-  /* 흑백 단일 칼럼 문서 */
-  :root { --ink: #111; --sub: #555; --line: #d9d9d9; --bg: #fff; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #eee; --sub: #aaa; --line: #3a3a3a; --bg: #111; color-scheme: dark } }
-  :root[data-theme="dark"] { --ink: #eee; --sub: #aaa; --line: #3a3a3a; --bg: #111; color-scheme: dark }
+  /* 흑백 단일 칼럼 문서 / 40~50대 독자를 위해 글자를 크게, 문장을 짧게 */
+  :root { --ink: #111; --sub: #444; --line: #cfcfcf; --bg: #fff; --tip: #f4f4f4; --mark: #e5171f; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #eee; --sub: #bbb; --line: #3a3a3a; --bg: #111; --tip: #1c1c1c; color-scheme: dark } }
+  :root[data-theme="dark"] { --ink: #eee; --sub: #bbb; --line: #3a3a3a; --bg: #111; --tip: #1c1c1c; color-scheme: dark }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.7 "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
-  .wrap { max-width: 860px; margin: 0 auto; padding-block: 56px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  h1 { font-size: 32px; margin: 0 0 8px; }
-  h2 { font-size: 22px; margin: 0 0 4px; text-wrap: balance; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.8 "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 56px 16px 72px; }
+  h1 { font-size: 36px; margin: 0 0 8px; }
+  h2 { font-size: 26px; margin: 0 0 6px; text-wrap: balance; }
   p { margin: 0; }
+  b { font-weight: 700; }
   .sub { color: var(--sub); }
-  .intro { padding-bottom: 32px; border-bottom: 1px solid var(--ink); }
-  .intro p + p { margin-top: 12px; }
-  .lead { font-size: 17px; font-weight: 700; line-height: 1.75; }
-  .toc-title { margin-top: 28px; font-size: 18px; font-weight: 700; }
-  .toc-part + .toc-part { margin-top: 14px; }
-  .toc-part-h { font-size: 16px; font-weight: 700; margin-top: 12px; }
-  .toc { margin: 6px 0 0; padding: 14px 24px; list-style: none; border: 1px solid var(--line); font-size: 15px; font-weight: 700; }
+  .intro { padding-bottom: 32px; border-bottom: 2px solid var(--ink); }
+  .intro p + p { margin-top: 14px; }
+  .lead { font-size: 19px; line-height: 1.8; }
+  .mark { display: inline-block; width: 26px; height: 16px; border: 3px solid var(--mark); border-radius: 5px; vertical-align: -2px; }
+  .flow { margin: 20px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; counter-reset: f; }
+  .flow li { border: 2px solid var(--ink); border-radius: 12px; padding: 12px 10px; text-align: center; font-weight: 700; font-size: 17px; line-height: 1.4; counter-increment: f; }
+  .flow li::before { content: counter(f); display: block; font-size: 26px; }
+  .toc-title { margin-top: 32px; font-size: 20px; font-weight: 700; }
+  .toc-part-h { font-size: 18px; font-weight: 700; margin-top: 14px; }
+  .toc { margin: 6px 0 0; padding: 12px 22px; list-style: none; border: 1px solid var(--line); font-size: 18px; }
+  .toc li { padding-block: 3px; break-inside: avoid; }
   .part { margin-bottom: 36px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
-  .part-no { font-size: 14px; font-weight: 700; color: var(--sub); }
-  .part-title { font-size: 28px; font-weight: 700; line-height: 1.3; }
+  .part-no { font-size: 16px; font-weight: 700; color: var(--sub); }
+  .part-title { font-size: 32px; font-weight: 700; line-height: 1.3; }
   .part-desc { margin-top: 6px; color: var(--sub); }
-  .shot img { height: auto; }
-  .toc li { padding-block: 5px; break-inside: avoid; }
-  section { padding-top: 40px; margin-top: 40px; border-top: 1px solid var(--line); }
-  section:first-of-type, section.part-start { border-top: 0; }
-  .shot { margin: 16px 0 0; border: 1px solid var(--line); }
-  .shot.narrow { max-width: 480px; }
-  .shot img { display: block; width: 100%; max-width: 100%; }
-  ol.do { margin: 14px 0 0; padding-left: 20px; }
-  ol.do li + li { margin-top: 4px; }
+  section { padding-top: 44px; margin-top: 44px; border-top: 1px solid var(--line); }
+  section.part-start { border-top: 0; }
+  .shot { margin: 18px 0 0; border: 1px solid var(--line); }
+  .shot.narrow { max-width: 440px; }
+  .shot img { display: block; width: 100%; height: auto; }
+  ol.do { margin: 14px 0 0; padding-left: 28px; font-size: 19px; }
+  ol.do li { padding-left: 4px; }
+  ol.do li + li { margin-top: 6px; }
   ol.do:has(> li:only-child) { list-style: none; padding-left: 0; }
-  .next { margin-top: 12px; color: var(--sub); }
-  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--sub); font-size: 13px; }
-  @media (max-width: 560px) { h1 { font-size: 26px; } }
+  .tip { margin-top: 16px; padding: 14px 18px; background: var(--tip); border-left: 4px solid var(--ink); font-size: 17px; }
+  .tip b:first-child { margin-right: 6px; }
+  h3 { font-size: 21px; margin: 32px 0 0; }
+  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--sub); font-size: 15px; }
+  @media (max-width: 560px) { body { font-size: 17px; } h1 { font-size: 28px; } .flow { grid-template-columns: repeat(2, 1fr); } }
   @page { size: A4; margin: 14mm 12mm; }
   @media print {
+    body { font-size: 15px; }
+    ol.do { font-size: 16px; }
     .wrap { padding: 0; max-width: none; }
     section { break-before: page; border-top: 0; margin-top: 0; padding-top: 0; }
-    .shot { break-inside: avoid; }
+    .shot, .tip { break-inside: avoid; }
   }
 </style>
-
 <div class="wrap">
   <header class="intro">
     <h1>뚝딱 사용설명서</h1>
     <p class="sub">2026년 11월 기준</p>
-    <p class="lead">예시) 사용자 김하늘 원장 (하늘수학학원 대치점)</p>
-    <p class="lead">블로그 설정, 서비스 사용 흐름, 이용권 구매 순서로 안내합니다.<br>화면의 빨간 상자는 그 단계에서 누를 버튼입니다.</p>
+    <p class="lead">뚝딱은 <b>주제 한 줄만 적으면</b> 우리 학원에 맞는 네이버 블로그 글과 이미지를 만들어 드립니다.</p>
+    <p class="lead">화면의 <span class="mark"></span> <b>빨간 네모</b>가 그 단계에서 누를 곳입니다. 순서대로 따라 하시면 됩니다.</p>
+    <p class="sub">예시 사용자: 김하늘 원장님 (하늘수학학원 대치점)</p>
+    <ol class="flow">
+      <li>가입하기</li>
+      <li>학원 정보 적기</li>
+      <li>주제 적고<br>글 만들기</li>
+      <li>네이버에<br>올리기</li>
+    </ol>
     <p class="toc-title">목차</p>
-    <div class="toc-part">
-      <p class="toc-part-h">1부 블로그 설정</p>
-      <ul class="toc">
-        <li>1. 회원가입</li>
-        <li>2. 학원 정보 등록</li>
-        <li>3. 블로그 설정</li>
-      </ul>
-    </div>
-    <div class="toc-part">
-      <p class="toc-part-h">2부 서비스 사용 흐름</p>
-      <ul class="toc">
-        <li>4. 주제 입력</li>
-        <li>5. 글 생성</li>
-        <li>6. 내용 확인과 수정</li>
-        <li>7. 네이버에 올리기</li>
-        <li>8. 콘텐츠 목록</li>
-        <li>9. 생성 이력</li>
-      </ul>
-    </div>
-    <div class="toc-part">
-      <p class="toc-part-h">3부 이용권 구매</p>
-      <ul class="toc">
-        <li>10. 생성권 구매</li>
-      </ul>
-    </div>
+    <p class="toc-part-h">1부 처음 시작하기</p>
+    <ul class="toc">
+      <li>1. 회원가입</li>
+      <li>2. 학원 정보 등록</li>
+    </ul>
+    <p class="toc-part-h">2부 글 만들고 올리기</p>
+    <ul class="toc">
+      <li>3. 주제 적기</li>
+      <li>4. 글이 만들어질 때까지 기다리기</li>
+      <li>5. 글 확인하고 고치기</li>
+      <li>6. 네이버 블로그에 올리기</li>
+      <li>7. 만든 글 다시 보기</li>
+    </ul>
+    <p class="toc-part-h">3부 설정과 관리</p>
+    <ul class="toc">
+      <li>8. 블로그 설정</li>
+      <li>9. 학원이 여러 곳일 때</li>
+    </ul>
+    <p class="toc-part-h">4부 이용권</p>
+    <ul class="toc">
+      <li>10. 생성권 구매</li>
+    </ul>
   </header>
 
   <section class="part-start">
-    <div class="part"><p class="part-no">1부</p><p class="part-title">블로그 설정</p><p class="part-desc">처음 한 번 학원 정보와 블로그 서식을 정해 두면 이후 모든 글에 적용됩니다.</p></div>
+    <div class="part"><p class="part-no">1부</p><p class="part-title">처음 시작하기</p><p class="part-desc">가입과 학원 정보 등록은 처음 한 번만 하면 됩니다.</p></div>
     <h2>1. 회원가입</h2>
-    <p class="sub">가입하면 무료로 글 20편과 이미지 50장까지 만들 수 있습니다.</p>
-    <div class="shot narrow"><img src="img/00-login-signup.png" alt="로그인 화면"></div>
-    <ol class="do"><li>로그인 화면에서 <b>회원가입</b>을 누릅니다.</li></ol>
+    <p class="sub">가입하면 <b>한 달 동안 무료</b>로 글 20편, 이미지 50장까지 만들 수 있습니다.</p>
+    <div class="shot narrow"><img src="img/00-login.png" alt="로그인 화면"></div>
+    <ol class="do"><li>로그인 화면 아래쪽 <b>회원가입</b>을 누릅니다.</li></ol>
     <div class="shot narrow"><img src="img/01-signup-1.png" alt="회원가입 1단계"></div>
-    <ol class="do"><li>이름, 전화번호, 이메일을 입력하고 <b>다음</b>을 누릅니다.</li></ol>
+    <ol class="do">
+      <li>이름, 휴대폰 번호, 이메일을 적습니다.</li>
+      <li><b>인증번호 받기</b>를 누릅니다. 휴대폰으로 문자가 옵니다.</li>
+    </ol>
+    <div class="shot narrow"><img src="img/01-signup-code.png" alt="인증번호 입력"></div>
+    <ol class="do"><li>문자로 받은 숫자 6자리를 적고 <b>확인</b>을 누릅니다.</li></ol>
+    <div class="shot narrow"><img src="img/01-signup-1b.png" alt="휴대폰 인증 완료"></div>
+    <ol class="do"><li>‘휴대폰 인증 완료’가 보이면 <b>다음</b>을 누릅니다.</li></ol>
     <div class="shot narrow"><img src="img/01-signup-2.png" alt="회원가입 2단계"></div>
-    <ol class="do"><li>아이디와 비밀번호를 입력하고 <b>가입하기</b>를 누릅니다.</li></ol>
-    <p class="next">가입이 끝나면 학원 정보 등록 화면으로 이동합니다.</p>
+    <ol class="do"><li>로그인할 때 쓸 아이디와 비밀번호를 정하고 <b>가입하기</b>를 누릅니다.</li></ol>
+    <p class="tip"><b>참고</b>문자가 오지 않으면 1분 뒤 <b>다시 받기</b>를 눌러 주세요.</p>
   </section>
+
   <section>
     <h2>2. 학원 정보 등록</h2>
-    <p class="sub">처음 한 번만 입력하며, 모든 글에 반영됩니다.</p>
+    <p class="sub">여기 적은 내용으로 글을 씁니다. 처음 한 번만 하면 됩니다.</p>
     <div class="shot"><img src="img/02-onboarding.png" alt="학원 정보 등록"></div>
     <ol class="do">
-      <li>학원 유형을 고르고 학원명과 지점명을 입력합니다.</li>
-      <li><b>주소 검색</b>으로 주소를 찾고 대표 전화를 입력합니다.</li>
-      <li><b>완료하고 시작하기</b>를 누릅니다.</li>
+      <li><b>학원 유형</b>을 고릅니다. 여러 개를 골라도 됩니다.</li>
+      <li>가르치는 학년을 고릅니다.</li>
+      <li>학원 이름과 지점 이름을 적습니다.</li>
+      <li><b>주소 검색</b>을 눌러 학원 주소를 찾고, 대표 전화를 적습니다.</li>
+      <li>오른쪽 아래 <b>완료하고 시작하기</b>를 누릅니다.</li>
     </ol>
-    <div class="shot"><img src="img/02-onboarding-detail.png" alt="자세한 정보"></div>
-    <p class="next">자세한 정보(학원 소개, 특징, 강사진 등)는 선택 항목입니다. 입력할수록 글이 정확해집니다.</p>
+    <p class="tip"><b>참고</b>별표(*) 칸만 꼭 적으면 됩니다. 나머지는 나중에 채워도 됩니다.</p>
+    <div class="shot"><img src="img/02-onboarding-detail.png" alt="추가 입력하기"></div>
+    <ol class="do"><li><b>추가 입력하기</b>를 누르면 학원 소개, 특징, 강사진, 수업을 적을 수 있습니다. 많이 적을수록 우리 학원다운 글이 나옵니다.</li></ol>
   </section>
+
+  <section class="part-start">
+    <div class="part"><p class="part-no">2부</p><p class="part-title">글 만들고 올리기</p><p class="part-desc">주제 한 줄로 글을 만들고, 네이버 블로그에 올리는 순서입니다.</p></div>
+    <h2>3. 주제 적기</h2>
+    <p class="sub">왼쪽 메뉴의 <b>새 콘텐츠 작성</b> 화면입니다.</p>
+    <div class="shot"><img src="img/03-compose.png" alt="새 글 쓰기"></div>
+    <ol class="do">
+      <li>쓰고 싶은 글의 주제를 한 줄로 적습니다.<br><span class="sub">예) 고1 수학 내신 대비 오답 노트 정리법</span></li>
+      <li>오른쪽에서 글 종류를 고릅니다. (개념 정리, 내신 대비, 학부모 안내 등)</li>
+      <li>주황색 <b>화살표 버튼</b>을 누릅니다.</li>
+    </ol>
+    <p class="tip"><b>더 좋게 쓰려면</b>아래 메모 칸에 이번 주 수업에서 있었던 일을 한두 줄 적어 주세요. 그 이야기를 중심으로 글을 씁니다.<br><span class="sub">예) 이번 중간고사에서 같은 유형을 두 번 틀린 학생이 많았음</span></p>
+    <p class="tip"><b>남은 횟수</b>오른쪽 위에 ‘무료 체험 ○회 남음’으로 남은 글 수가 보입니다.</p>
+  </section>
+
   <section>
-    <h2>3. 블로그 설정</h2>
-    <p class="sub">모든 글에 공통으로 적용되며, 바꾸면 바로 저장됩니다.</p>
+    <h2>4. 글이 만들어질 때까지 기다리기</h2>
+    <p class="sub">보통 1~2분 걸립니다.</p>
+    <div class="shot"><img src="img/04-generating.png" alt="글 만드는 중"></div>
+    <ol class="do"><li>아래 네 단계가 모두 끝날 때까지 <b>화면을 닫지 말고</b> 기다립니다.</li></ol>
+    <p class="tip"><b>참고</b>다 만들어지면 글 고치는 화면이 저절로 열립니다.</p>
+  </section>
+
+  <section>
+    <h2>5. 글 확인하고 고치기</h2>
+    <p class="sub">고친 내용은 <b>저절로 저장</b>됩니다. 따로 저장 버튼을 누를 필요가 없습니다.</p>
+    <div class="shot"><img src="img/05-edit.png" alt="글 고치기 화면"></div>
+    <ol class="do">
+      <li>가운데 글을 읽어 봅니다. 고칠 곳은 바로 눌러서 고치면 됩니다.</li>
+      <li>오른쪽 <b>검토</b>에서 확인할 부분이 있는지 봅니다.</li>
+      <li>다 봤으면 오른쪽 위 <b>발행 준비</b>를 누릅니다.</li>
+    </ol>
+    <h3>문장을 다듬고 싶을 때</h3>
+    <div class="shot"><img src="img/05-edit-select.png" alt="문장 선택 도구"></div>
+    <ol class="do">
+      <li>고칠 문장을 마우스로 끌어서 선택합니다.</li>
+      <li>아래에 나오는 버튼을 누릅니다.
+        <br><span class="sub"><b>문장 다듬기</b> 자연스럽게 / <b>길이 줄이기·늘리기</b> 짧게·길게 / <b>쉬운 표현</b> 쉽게 / <b>전문적인 표현</b> 전문가답게</span></li>
+      <li>글자 굵기, 글꼴, 글자색, 배경색도 여기서 바꿀 수 있습니다.</li>
+    </ol>
+    <h3>이미지를 바꾸고 싶을 때</h3>
+    <div class="shot"><img src="img/05-edit-images.png" alt="이미지 목록"></div>
+    <ol class="do">
+      <li>오른쪽 <b>이미지</b> 탭을 누릅니다.</li>
+      <li>각 이미지 아래 버튼으로 <b>다시 만들기</b>(↻), <b>내려받기</b>(↓), <b>지우기</b>(휴지통)를 할 수 있습니다.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>6. 네이버 블로그에 올리기</h2>
+    <p class="sub">두 가지 방법이 있습니다. <b>방법 1(확장 프로그램)</b>이 훨씬 쉽습니다.</p>
+
+    <h3>방법 1. 버튼 한 번으로 보내기 (추천)</h3>
+    <p class="sub">크롬(Chrome) 브라우저에서 쓸 수 있습니다. 처음 한 번만 설치하면 됩니다.</p>
+    <div class="shot"><img src="img/06-publish-install.png" alt="확장 프로그램 설치 안내"></div>
+    <ol class="do">
+      <li>오른쪽 위 <b>Chrome에 추가</b>를 누릅니다.</li>
+      <li>새로 열린 창에서 <b>Chrome에 추가</b>를 한 번 더 누릅니다.</li>
+      <li>뚝딱 화면으로 돌아오면 ‘확장이 연결됐어요’ 알림이 뜹니다.</li>
+    </ol>
+    <div class="shot"><img src="img/06-publish-ext.png" alt="네이버로 한 번에 보내기"></div>
+    <ol class="do">
+      <li><b>네이버로 한 번에 보내기</b>를 누릅니다.</li>
+      <li>오른쪽에 네이버 글쓰기 창이 열리고 제목, 본문, 이미지가 <b>저절로 들어갑니다.</b></li>
+      <li>네이버 화면에서 내용을 확인하고 <b>발행</b>을 직접 누릅니다.</li>
+    </ol>
+    <p class="tip"><b>참고</b>네이버에 로그인되어 있어야 합니다. 로그인 화면이 나오면 먼저 로그인해 주세요.</p>
+
+    <h3>방법 2. 직접 복사해서 붙여넣기</h3>
+    <p class="sub">확장 프로그램 없이 할 때입니다. 오른쪽 번호 순서대로 누르면 됩니다.</p>
+    <div class="shot"><img src="img/06-publish.png" alt="직접 옮기기 1~3단계"></div>
+    <ol class="do">
+      <li><b>네이버 글쓰기 열기</b>를 누릅니다. 새 창에 네이버 글쓰기가 열립니다.</li>
+      <li><b>제목 복사</b>를 누르고, 네이버 제목 칸에 붙여넣습니다. (Ctrl+V, 맥은 ⌘+V)</li>
+      <li><b>본문 복사</b>를 누르고, 네이버 본문 칸을 한 번 클릭한 뒤 붙여넣습니다.</li>
+    </ol>
+    <div class="shot"><img src="img/06-publish-2.png" alt="직접 옮기기 4~6단계"></div>
+    <ol class="do">
+      <li>이미지가 빠졌다면 <b>이미지 한 번에 받기</b>로 받아서 같은 번호 자리에 넣습니다.</li>
+      <li>네이버에서 발행을 마친 뒤, 뚝딱으로 돌아와 <b>네이버에 발행했어요</b>를 누릅니다.</li>
+    </ol>
+
+    <h3>올리기 끝</h3>
+    <div class="shot"><img src="img/06-publish-done.png" alt="발행 완료"></div>
+    <ol class="do"><li>‘발행 완료!’가 보이면 끝입니다. <b>완료</b>를 누르면 처음 화면으로 돌아갑니다.</li></ol>
+    <p class="tip"><b>알아두세요</b>뚝딱이 네이버에 대신 발행하지는 않습니다. 발행 버튼은 원장님이 직접 눌러 주세요.</p>
+  </section>
+
+  <section>
+    <h2>7. 만든 글 다시 보기</h2>
+    <p class="sub">왼쪽 메뉴의 <b>콘텐츠 목록</b>에 만든 글이 모두 모여 있습니다.</p>
+    <div class="shot"><img src="img/07-list.png" alt="콘텐츠 목록"></div>
+    <ol class="do">
+      <li><b>편집</b>을 누르면 글을 다시 고칠 수 있습니다.</li>
+      <li><b>발행 준비</b>를 누르면 네이버에 올리는 화면으로 갑니다.</li>
+    </ol>
+    <p class="tip"><b>참고</b>네이버에 올린 글은 ‘발행 완료’로 표시됩니다. 발행한 글은 다음 글을 쓸 때 말투 참고용으로 쓰입니다.</p>
+  </section>
+
+  <section class="part-start">
+    <div class="part"><p class="part-no">3부</p><p class="part-title">설정과 관리</p><p class="part-desc">한 번 정해 두면 앞으로 만드는 모든 글에 적용됩니다. 바꾸면 바로 저장됩니다.</p></div>
+    <h2>8. 블로그 설정</h2>
+    <p class="sub">왼쪽 메뉴의 <b>블로그 설정</b> 화면입니다.</p>
     <div class="shot"><img src="img/09-settings.png" alt="블로그 설정"></div>
     <ol class="do">
-      <li>위쪽 탭으로 원하는 항목에 이동합니다.</li>
-      <li><b>학원 정보 수정</b>으로 등록한 학원 정보를 고칩니다.</li>
+      <li>위쪽 메뉴를 누르면 해당 항목으로 이동합니다.</li>
+      <li>학원 정보를 고치려면 <b>학원 정보 수정</b>을 누릅니다.</li>
+      <li><b>글 서식</b>에서는 글자 크기, 글꼴, 소제목 모양을 정합니다.</li>
     </ol>
+
+    <h3>이미지 모양 정하기</h3>
     <div class="shot"><img src="img/09-settings-image.png" alt="이미지 디자인"></div>
-    <ol class="do"><li>이미지 기본 레이아웃과 색을 정합니다.</li></ol>
+    <ol class="do">
+      <li>이미지 모양(클립 노트, 파일 폴더, 말풍선)을 고릅니다.</li>
+      <li>색과 로고를 정합니다. 오른쪽에서 미리 볼 수 있습니다.</li>
+    </ol>
+
+    <h3>우리 학원 사진 쓰기</h3>
+    <div class="shot"><img src="img/09-settings-photo.png" alt="학원 사진"></div>
+    <ol class="do"><li><b>+ 추가</b>를 눌러 교실, 자습실, 수업 사진을 올립니다. 이미지를 만들 때 이 사진 위에 글씨를 얹어 만듭니다.</li></ol>
+    <p class="tip"><b>참고</b>사진은 지금 쓰는 컴퓨터에만 저장됩니다. 최대 30장까지 올릴 수 있습니다.</p>
+
+    <h3>인사말과 연락처 정하기</h3>
     <div class="shot"><img src="img/09-settings-greeting.png" alt="인사말과 예약 링크"></div>
-    <ol class="do"><li>글 앞뒤에 들어갈 인사말과 예약 링크를 정합니다.</li></ol>
+    <ol class="do">
+      <li><b>글쓴이 시점</b>에 ‘원장이 직접’처럼 적으면 그 사람이 쓴 것처럼 글을 씁니다.</li>
+      <li>글 맨 앞 인사말과 맨 끝 마무리 문구를 정합니다.</li>
+      <li>아래쪽에 전화번호, 네이버 플레이스, 톡톡 상담 링크를 적으면 글 끝에 붙습니다.</li>
+    </ol>
   </section>
+
+  <section>
+    <h2>9. 학원이 여러 곳일 때</h2>
+    <p class="sub">아이디 하나로 학원(지점) 여러 곳의 글을 따로 관리할 수 있습니다.</p>
+    <div class="shot"><img src="img/10-account-menu.png" alt="학원 전환 메뉴"></div>
+    <ol class="do">
+      <li>왼쪽 아래 <b>학원 이름</b>을 누릅니다.</li>
+      <li>다른 학원 이름을 누르면 그 학원으로 바뀝니다.</li>
+      <li>새 지점을 만들려면 <b>학원 추가</b>를 누르고 학원 정보를 적습니다.</li>
+    </ol>
+    <p class="tip"><b>참고</b>무료 체험과 생성권은 학원들이 함께 씁니다. 로그아웃도 이 메뉴에 있습니다.</p>
+  </section>
+
   <section class="part-start">
-    <div class="part"><p class="part-no">2부</p><p class="part-title">서비스 사용 흐름</p><p class="part-desc">주제 한 줄로 글을 만들어 네이버 블로그에 올리기까지의 순서입니다.</p></div>
-    <h2>4. 주제 입력</h2>
-    <p class="sub">왼쪽 메뉴의 새 콘텐츠 작성 화면입니다.</p>
-    <div class="shot"><img src="img/03-compose.png" alt="새 블로그 글 작성"></div>
-    <ol class="do">
-      <li>쓸 글의 주제를 한 줄로 입력합니다.</li>
-      <li>콘텐츠 유형을 고릅니다.</li>
-      <li><b>글 생성</b>을 누릅니다.</li>
-    </ol>
-  </section>
-  <section>
-    <h2>5. 글 생성</h2>
-    <p class="sub">1분에서 3분 정도 걸립니다.</p>
-    <div class="shot"><img src="img/04-generating.png" alt="생성 중"></div>
-    <ol class="do"><li>진행 단계가 모두 끝날 때까지 화면을 그대로 둡니다.</li></ol>
-    <p class="next">생성이 끝나면 편집 화면이 자동으로 열립니다.</p>
-  </section>
-  <section>
-    <h2>6. 내용 확인과 수정</h2>
-    <p class="sub">고친 내용은 자동으로 저장됩니다.</p>
-    <div class="shot"><img src="img/05-edit.png" alt="블로그 글 편집"></div>
-    <ol class="do">
-      <li>본문을 읽고 필요한 부분을 바로 고칩니다.</li>
-      <li>오른쪽 검토 결과를 확인합니다.</li>
-    </ol>
-    <div class="shot"><img src="img/05-edit-select.png" alt="문장 선택 도구"></div>
-    <ol class="do"><li>문장을 선택하면 나오는 도구로 문장을 다듬거나 길이를 조절합니다.</li></ol>
-    <div class="shot"><img src="img/05-edit-images.png" alt="이미지 탭"></div>
-    <ol class="do"><li>이미지 탭에서 이미지를 다시 만들거나 내려받습니다.</li></ol>
-    <p class="next">확인이 끝나면 오른쪽 위 <b>발행 준비</b>를 누릅니다.</p>
-  </section>
-  <section>
-    <h2>7. 네이버에 올리기</h2>
-    <p class="sub">오른쪽 안내 순서대로 진행합니다.</p>
-    <div class="shot"><img src="img/06-publish.png" alt="네이버에 올리기 1"></div>
-    <ol class="do">
-      <li><b>네이버 글쓰기 열기</b>를 누릅니다.</li>
-      <li><b>제목 복사</b> 후 네이버 제목 칸에 붙여넣습니다.</li>
-      <li><b>본문 복사</b> 후 네이버 본문 칸에 붙여넣습니다.</li>
-    </ol>
-    <div class="shot"><img src="img/06-publish-2.png" alt="네이버에 올리기 2"></div>
-    <ol class="do">
-      <li><b>이미지 한 번에 받기</b>로 이미지를 받아 표시된 자리에 넣습니다.</li>
-      <li>필요하면 <b>태그 복사</b>로 태그를 넣습니다.</li>
-      <li>네이버에서 발행한 뒤 <b>네이버에 발행했어요</b>를 누릅니다.</li>
-    </ol>
-  </section>
-  <section>
-    <h2>8. 콘텐츠 목록</h2>
-    <p class="sub">만든 글을 모아 봅니다.</p>
-    <div class="shot"><img src="img/07-list.png" alt="콘텐츠 목록"></div>
-    <ol class="do"><li><b>편집</b>은 수정 화면으로, <b>발행 준비</b>는 올리기 화면으로 이동합니다.</li></ol>
-  </section>
-  <section>
-    <h2>9. 생성 이력</h2>
-    <p class="sub">글을 만든 기록입니다. 지금 쓰는 브라우저에만 저장됩니다.</p>
-    <div class="shot"><img src="img/08-history.png" alt="생성 이력"></div>
-    <ol class="do"><li>항목을 누르면 해당 글이 열립니다.</li></ol>
-  </section>
-  <section class="part-start">
-    <div class="part"><p class="part-no">3부</p><p class="part-title">이용권 구매</p><p class="part-desc">무료 체험을 다 쓴 뒤 생성권을 구매하는 방법입니다.</p></div>
+    <div class="part"><p class="part-no">4부</p><p class="part-title">이용권</p><p class="part-desc">무료 체험을 다 쓴 뒤 생성권을 사는 방법입니다.</p></div>
     <h2>10. 생성권 구매</h2>
-    <p class="sub">무료 체험을 다 쓰면 나타납니다. 생성권은 365일 동안 쓸 수 있습니다.</p>
-    <div class="shot"><img src="img/10-paywall.png" alt="생성권 선택"></div>
+    <p class="sub">무료 체험이 끝나면 이 화면이 나옵니다. 생성권은 산 날부터 1년 동안 쓸 수 있습니다.</p>
+    <div class="shot"><img src="img/11-paywall.png" alt="생성권 고르기"></div>
     <ol class="do"><li>원하는 생성권의 <b>계좌이체로 구매</b>를 누릅니다.</li></ol>
-    <div class="shot narrow"><img src="img/11-checkout-1.png" alt="입금자명 입력"></div>
-    <ol class="do"><li>입금자 이름을 입력하고 <b>입금 계좌 확인하기</b>를 누릅니다.</li></ol>
-    <div class="shot narrow"><img src="img/11-checkout-2.png" alt="입금 계좌 안내"></div>
-    <ol class="do"><li>안내된 계좌로 표시된 금액을 그대로 입금합니다. 확인되면 생성권이 자동으로 충전됩니다.</li></ol>
-    <p class="next">계좌 정보는 예시입니다. 실제 화면에는 실제 계좌가 표시됩니다.</p>
+    <div class="shot narrow"><img src="img/12-checkout-1.png" alt="입금자 이름 적기"></div>
+    <ol class="do"><li>입금하실 분 이름을 적고 <b>입금 계좌 확인하기</b>를 누릅니다.<br><span class="sub">통장에 찍히는 이름과 똑같이 적어 주세요.</span></li></ol>
+    <div class="shot narrow"><img src="img/12-checkout-2.png" alt="입금 계좌 안내"></div>
+    <ol class="do"><li>안내된 계좌로 <b>표시된 금액 그대로</b> 보냅니다. 입금이 확인되면 생성권이 저절로 들어옵니다.</li></ol>
+    <p class="tip"><b>참고</b>위 계좌 번호는 예시입니다. 실제 화면에는 실제 계좌가 나옵니다. 남은 생성권이 있으면 새로 산 만큼 더해집니다.</p>
   </section>
+
   <footer>화면은 2026년 11월 기준이며, 이후 일부가 달라질 수 있습니다.</footer>
 </div>
