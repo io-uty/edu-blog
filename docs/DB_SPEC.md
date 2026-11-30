@@ -15,7 +15,7 @@ DBeaver로 접속해 직접 값을 고칠 때 이 문서를 보면 됩니다.
 
 ```
 auth.users (Supabase 로그인 계정)
- ├─ profiles            회원 정보(이름·전화·아이디)          1:1
+ ├─ profiles            회원 정보(아이디·이메일)          1:1
  ├─ platform_admins     운영자(관리자 화면 접근)              1:1
  ├─ user_consents       분석 수집 동의                        1:1
  └─ tenant_members ──── tenants (학원)                        회원 1명당 학원 1개
@@ -30,7 +30,7 @@ auth.users (Supabase 로그인 계정)
                           └─ product_events           사용 이벤트 로그          1:N
 plans               요금제 목록
 deposit_events      계좌 입금 알림
-phone_verifications 휴대폰 인증번호
+phone_verifications 휴대폰 인증번호(사용 안 함)
 admin_audit         관리자 작업 기록
 ```
 
@@ -106,11 +106,13 @@ select activate_subscription('주문번호(order_id)', null, '{}'::jsonb);
 ### 3-1. 회원·권한
 
 #### `profiles` — 회원 정보
+아이디·이메일로 가입한 회원만 행이 있습니다. 구글로 가입한 회원은 행이 없습니다(아이디 로그인 불가, 구글로만 로그인).
+
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | user_id | uuid PK, FK→auth.users | 로그인 계정 |
-| name | text | 이름 |
-| phone | text U | 숫자만 저장(`01012345678`). 하이픈 넣지 않음 |
+| name | text? | 이름(예전 가입자만. 지금 가입은 받지 않음) |
+| phone | text? U | 예전 가입자만. 숫자만 저장(`01012345678`) |
 | email | text | 이메일 |
 | login_id | text U | 로그인 아이디, 소문자로 저장 |
 | created_at | timestamptz | 가입 시각 |
@@ -129,7 +131,9 @@ select activate_subscription('주문번호(order_id)', null, '{}'::jsonb);
 | policy_version | text | 동의한 약관 버전 |
 | agreed_at | timestamptz | |
 
-#### `phone_verifications` — 휴대폰 인증번호
+#### `phone_verifications` — 휴대폰 인증번호 (사용 안 함)
+가입 시 휴대폰 인증을 없앴습니다. 테이블은 남아 있지만 코드에서 쓰지 않습니다.
+
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | phone | text PK | 숫자만 |

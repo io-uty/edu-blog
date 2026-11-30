@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import GoogleButton from "@/components/GoogleButton";
 import Logo from "@/components/Logo";
 import { useLock } from "@/lib/useLock";
 
@@ -16,6 +17,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [run, busy] = useLock();
+  const [info, setInfo] = useState("");
+  // 인증 메일 링크·구글 로그인에서 돌아온 경우 안내
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("confirmed")) setInfo("이메일 인증이 끝났습니다. 로그인해 주세요.");
+    if (q.get("error") === "oauth") setError("구글 로그인을 완료하지 못했습니다. 다시 시도해 주세요.");
+  }, []);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +59,9 @@ export default function LoginPage() {
             {busy && <Loader2 size={15} className="animate-spin" />} 로그인
           </button>
         </form>
+        {info && <p role="status" className="mt-4 text-[14px] leading-6 text-ok">{info}</p>}
         {error && <p role="status" className="mt-4 text-[14px] leading-6 text-err">{error}</p>}
+        <GoogleButton />
         <p className="mt-6 text-center text-[14px] text-sub">
           처음이신가요?{" "}
           <a className="font-semibold text-ink underline underline-offset-2" href="/signup">
