@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FileText, Trash2 } from "lucide-react";
-import { formatTime, type DocRecord, type HistoryEntry } from "@/lib/store";
+import { formatTime, type DocRecord } from "@/lib/store";
 import { PageHeader } from "./ui";
 
 function Empty({ text, action }: { text: string; action?: React.ReactNode }) {
@@ -69,44 +69,6 @@ export function ListView({
                   >
                     <Trash2 size={13} /> {confirm === d.id ? "한 번 더 눌러 삭제" : ""}
                   </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function HistoryView({ history, onOpen, hasDoc }: { history: HistoryEntry[]; onOpen: (id: string) => void; hasDoc: (id: string) => boolean }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="생성 이력" sub={`${history.length}건 / 이 브라우저에 저장됨`} />
-      <div className="flex-1 overflow-auto">
-        {history.length === 0 ? (
-          <Empty text="아직 생성 이력이 없습니다." />
-        ) : (
-          <ul className="divide-y divide-bg2">
-            {history.map((h) => (
-              <li key={h.id} className="flex flex-col gap-1 px-5 py-3.5 sm:flex-row sm:items-baseline sm:gap-6 md:px-8">
-                <span className="shrink-0 text-xs tabular-nums text-sub sm:w-[130px]">{formatTime(h.at)}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14px]">{h.topic}</p>
-                  <p className="text-xs text-sub">
-                    {h.contentType} / {h.mock ? "샘플" : "AI 생성"}
-                  </p>
-                </div>
-                <div className="shrink-0 text-[14px]">
-                  {h.outcome === "success" ? (
-                    h.docId && hasDoc(h.docId) ? (
-                      <button className="underline underline-offset-2" onClick={() => onOpen(h.docId!)}>완료 / 열기</button>
-                    ) : (
-                      <span className="text-sub">완료 (삭제됨)</span>
-                    )
-                  ) : (
-                    <span className="text-err">실패{h.message ? ` / ${h.message}` : ""}</span>
-                  )}
                 </div>
               </li>
             ))}

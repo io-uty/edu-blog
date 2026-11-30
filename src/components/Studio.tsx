@@ -12,12 +12,9 @@ import { AUTO_CLOSING, AUTO_GREETING, DEFAULT_SETTINGS, loadSettings, saveSettin
 import { EMPTY_TENANT, displayName, localTenantRepository, type TenantProfile } from "@/lib/tenant";
 import {
   loadDocs,
-  loadHistory,
   newId,
   saveDocs,
-  saveHistory,
   type DocRecord,
-  type HistoryEntry,
   type ImageItem,
 } from "@/lib/store";
 import OnboardingView from "./OnboardingView";
@@ -28,7 +25,7 @@ import ComposeView, { type Form, type StageState } from "./ComposeView";
 import EditorView, { type SaveState } from "./EditorView";
 import { imageFileName, renderFile, saveBlob } from "./exporter";
 import { copyBusyKey, type ImageActions } from "./images";
-import { HistoryView, ListView } from "./Pages";
+import { ListView } from "./Pages";
 import PublishView from "./PublishView";
 import SettingsView from "./SettingsView";
 import Sidebar, { type ApiState } from "./Sidebar";
@@ -41,7 +38,6 @@ import { useLock } from "@/lib/useLock";
 export type Route =
   | { name: "compose" }
   | { name: "list" }
-  | { name: "history" }
   | { name: "settings" }
   | { name: "onboarding" }
   | { name: "edit"; id: string }
@@ -49,7 +45,7 @@ export type Route =
 
 function parseHash(h: string): Route {
   const [name, id] = h.replace(/^#\/?/, "").split("/");
-  if (name === "list" || name === "history" || name === "settings" || name === "onboarding") return { name };
+  if (name === "list" || name === "settings" || name === "onboarding") return { name };
   if (name === "brand") return { name: "settings" };
   if ((name === "edit" || name === "publish") && id) return { name, id };
   return { name: "compose" };
@@ -78,7 +74,6 @@ export default function Studio() {
   }, [route.name]);
   const [ready, setReady] = useState(false);
   const [docs, setDocs] = useState<DocRecord[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [tenant, setTenant] = useState<TenantProfile | null>(null);
   const [api, setApi] = useState<ApiState>({ checked: false, mock: false, model: null, ok: false, illustration: false });
@@ -152,7 +147,6 @@ export default function Studio() {
 
   useEffect(() => {
     (async () => {
-      setHistory(loadHistory());
       let me: { mode?: string; user?: { email: string }; tenantId?: string; tenants?: { id: string; name: string }[]; tenant?: TenantProfile | null; settings?: Settings | null } | null = null;
       try {
         const r = await fetch("/api/me", { cache: "no-store" });
@@ -269,14 +263,6 @@ export default function Studio() {
     await loadCloudDocs(cloud.tenantId);
     notify(`${(j.docs ?? []).length}개 글을 내 학원으로 가져왔습니다. 이 브라우저의 원본은 그대로 남아 있습니다.`);
   }
-
-  const addHistory = useCallback((e: Omit<HistoryEntry, "id" | "at">) => {
-    setHistory((prev) => {
-      const next = [{ ...e, id: newId(), at: Date.now() }, ...prev];
-      saveHistory(next);
-      return next;
-    });
-  }, []);
 
   // ---------- API 상태 ----------
   const checkApi = useCallback(async () => {
@@ -433,7 +419,6 @@ export default function Studio() {
     const input = { ...form, topic: form.topic.trim() };
     let failedMsg: string | null = null;
     let created: DocRecord | null = null;
-    let wasMock = api.mock;
 
     try {
       const res = await fetch("/api/generate", {
@@ -478,7 +463,6 @@ export default function Studio() {
         for (const line of lines) {
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
-          if (ev.type === "meta") wasMock = !!ev.mock;
           if (ev.type === "stage") {
             setStages((s) => ({ ...s, [ev.stage]: ev.status }));
             if (ev.status === "done" && ev.stage === "analysis") cache.current = { ...cache.current, analysis: ev.data };
@@ -541,7 +525,6 @@ export default function Studio() {
         if (err) notify(`글은 저장되었습니다. 이미지는 편집 화면에서 다시 만들어 주세요. (${err})`);
       }
       setBusy(false);
-      addHistory({ topic: input.topic, contentType: input.contentType, mock: wasMock, outcome: "success", docId: doc.id });
       if (cloud) loadUsage();
       setForm((f) => ({ ...f, topic: "" }));
       cache.current = {};
@@ -552,7 +535,6 @@ export default function Studio() {
       setBusy(false);
       if (failedMsg) {
         setGenError(failedMsg);
-        addHistory({ topic: input.topic, contentType: input.contentType, mock: wasMock, outcome: "error", message: failedMsg });
         if (cloud) loadUsage(); // 실패한 생성은 서버가 차감을 되돌린다
       }
     }
@@ -768,7 +750,6 @@ export default function Studio() {
         recent={docs.slice(0, 5)}
         onGenerate={generate}
         onOpen={(id) => go({ name: "edit", id })}
-        onHistory={() => go({ name: "history" })}
         notify={notify}
       />
     );
@@ -782,8 +763,6 @@ export default function Studio() {
         onDelete={deleteDoc}
       />
     );
-  } else if (route.name === "history") {
-    view = <HistoryView history={history} onOpen={(id) => go({ name: "edit", id })} hasDoc={(id) => docs.some((d) => d.id === id)} />;
   } else if (route.name === "settings") {
     view = (
       <SettingsView

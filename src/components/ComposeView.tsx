@@ -44,7 +44,6 @@ export default function ComposeView({
   recent,
   onGenerate,
   onOpen,
-  onHistory,
   notify,
 }: {
   form: Form;
@@ -61,7 +60,6 @@ export default function ComposeView({
   recent: DocRecord[];
   onGenerate: (resume: boolean) => void;
   onOpen: (id: string) => void;
-  onHistory: () => void;
   notify: (m: string) => void;
 }) {
   const showProgress = busy || !!error;
@@ -77,9 +75,6 @@ export default function ComposeView({
         {usageLabel && (
           <span className="rounded-full bg-white/80 px-3 py-1 text-[13px] font-semibold text-brand-dark ring-1 ring-line">{usageLabel}</span>
         )}
-        <button className="btn btn-sm bg-white/80" onClick={onHistory}>
-          작성 이력
-        </button>
       </div>
 
       <form

@@ -41,19 +41,7 @@ export interface DocRecord {
   updatedAt: number;
 }
 
-export interface HistoryEntry {
-  id: string;
-  at: number;
-  topic: string;
-  contentType: string;
-  mock: boolean;
-  outcome: "success" | "error";
-  docId?: string;
-  message?: string;
-}
-
 const DOCS_KEY = "ebs:docs:v1";
-const HIST_KEY = "ebs:history:v1";
 
 function read<T>(key: string): T[] {
   try {
@@ -76,8 +64,6 @@ function write(key: string, v: unknown): boolean {
 
 export const loadDocs = () => read<DocRecord>(DOCS_KEY).sort((a, b) => b.updatedAt - a.updatedAt);
 export const saveDocs = (docs: DocRecord[]) => write(DOCS_KEY, docs);
-export const loadHistory = () => read<HistoryEntry>(HIST_KEY).sort((a, b) => b.at - a.at);
-export const saveHistory = (h: HistoryEntry[]) => write(HIST_KEY, h.slice(0, 200));
 
 export const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
