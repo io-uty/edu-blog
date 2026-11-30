@@ -15,6 +15,9 @@ export async function POST(req: Request) {
     const { data } = await supabaseAdmin().from("profiles").select("email").eq("login_id", email).maybeSingle();
     email = data?.email ?? "";
   }
-  const { error } = p.success && email ? await (await supabaseUser()).auth.signInWithPassword({ email, password: p.data.password }) : { error: true };
-  return error ? Response.json({ error: "아이디 또는 비밀번호가 올바르지 않습니다." }, { status: 401 }) : Response.json({ ok: true });
+  const wrong = Response.json({ error: "아이디 또는 비밀번호가 올바르지 않습니다." }, { status: 401 });
+  if (!p.success || !email) return wrong;
+  const { error } = await (await supabaseUser()).auth.signInWithPassword({ email, password: p.data.password });
+  if (error?.code === "email_not_confirmed") return Response.json({ error: "이메일 인증을 먼저 완료해 주세요. 가입할 때 받은 메일의 링크를 눌러 주세요." }, { status: 403 });
+  return error ? wrong : Response.json({ ok: true });
 }

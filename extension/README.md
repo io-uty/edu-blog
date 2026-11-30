@@ -20,7 +20,7 @@
 1. `npm run ext:zip` → 프로젝트 루트에 `ddookddak-extension.zip` 생성
 2. https://chrome.google.com/webstore/devconsole 에서 개발자 등록(1회 $5) 후 **새 항목** → zip 업로드
 3. 스토어 등록정보: 아래 문구 사용, 스크린샷 1280×800 1장 이상(발행 화면 + 네이버에 들어간 모습)
-4. 개인정보 보호 탭: 아래 "개인정보 처리" 문구 입력, 단일 목적 기재, 권한별 사유 입력
+4. 개인정보 보호 탭: 아래 "개인정보 처리" 문구 입력, 단일 목적 기재, 권한별 사유 입력, 개인정보처리방침 URL에 `https://edu-blog-studio.vercel.app/privacy` (`src/app/privacy/page.tsx`, 배포 후 열리는지 확인)
 5. 공개 범위 **공개**(또는 링크가 있는 사용자만 = "미등록")로 심사 제출 → 보통 1~3일
 6. 승인되면 상세 페이지 주소를 Vercel 환경변수 `NEXT_PUBLIC_EXTENSION_URL` 에 넣고 재배포
 
