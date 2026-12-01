@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// 학원이 없는 계정이 이미지 API 를 차감 없이 부르지 못하는지 확인한다.
+const session = vi.hoisted(() => ({ current: null as null | { user: { id: string }; tenantId: string | null } }));
+const consume = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/supabase/server", () => ({
+  SUPABASE_ENABLED: true,
+  getSession: async () => session.current,
+  UNAUTHORIZED: () => Response.json({ error: "login" }, { status: 401 }),
+  NO_TENANT_YET: () => Response.json({ error: "no tenant" }, { status: 403 }),
+}));
+vi.mock("@/lib/usage", () => ({ consume, refund: vi.fn() }));
+
+async function call() {
+  vi.stubEnv("OPENAI_API_KEY", "test-key");
+  vi.resetModules();
+  const { POST } = await import("@/app/api/images/illustration/route");
+  return POST(new Request("http://localhost/api/images/illustration", { method: "POST", body: JSON.stringify({ scene: "a desk" }) }));
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  consume.mockReset();
+});
+
+describe("/api/images/illustration 차감", () => {
+  it("로그인하지 않으면 401", async () => {
+    session.current = null;
+    expect((await call()).status).toBe(401);
+  });
+
+  it("학원이 없는 계정은 403, 이미지 API·차감을 부르지 않는다", async () => {
+    session.current = { user: { id: "u1" }, tenantId: null };
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect((await call()).status).toBe(403);
+    expect(consume).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("학원이 있으면 먼저 차감하고, 한도 초과면 402", async () => {
+    session.current = { user: { id: "u1" }, tenantId: "t1" };
+    consume.mockResolvedValue({ allowed: false, used: 50, usage_limit: 50 });
+    expect((await call()).status).toBe(402);
+    expect(consume).toHaveBeenCalledWith("t1", "u1", "image", expect.stringMatching(/^img:/));
+  });
+});
