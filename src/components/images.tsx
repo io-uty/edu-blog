@@ -36,6 +36,7 @@ export interface ImageActions {
   update: (id: string, patch: Partial<ImageItem>) => void;
   remove: (id: string) => void;
   removeIllustration: (id: string) => void;
+  useAsset: (id: string, c: NonNullable<ImageItem["assetCandidates"]>[number]) => void;
   download: (item: ImageItem) => void;
   open: (id: string) => void;
 }
@@ -295,6 +296,27 @@ export function ImageLightbox({
               )}
             </details>
           </div>
+          {!!item.assetCandidates?.length && item.copy.visual !== "card" && (
+            <div className="border-t border-line px-5 py-3">
+              <p className="mb-2 text-xs text-sub">추천 이미지 (글의 이미지 태그와 겹치는 에셋{item.assetId ? "" : " — 자동으로 넣지 않았습니다. 골라 주세요"})</p>
+              <div className="flex gap-2">
+                {item.assetCandidates.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={busy}
+                    title={c.description ?? ""}
+                    aria-label={`추천 이미지 넣기: ${c.description ?? c.id}`}
+                    className={`h-16 w-16 overflow-hidden rounded-lg bg-bg2 ring-1 ${item.assetId === c.id ? "ring-2 ring-brand" : "ring-line"}`}
+                    onClick={() => actions.useAsset(item.id, c)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.url} alt="" className="h-full w-full object-contain" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
             <button className="btn" disabled={busy || !actions.aiEnabled} onClick={() => actions.regenerate(item)}>
               <RefreshCw size={14} /> 문구 다시 만들기

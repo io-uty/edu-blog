@@ -1,0 +1,100 @@
+import "server-only";
+import { z } from "zod";
+import { recommend, type Curriculum, type EventType, type Level, type Program, type SchoolEvent, type Target, type Topic } from "./recommend";
+import type { TenantSession } from "./supabase/server";
+import { displayName, type TenantProfile } from "./tenant";
+import { loadTenant } from "./tenantDb";
+
+export const RecommendFilters = z.object({
+  level: z.enum(["elementary", "middle"]).optional(),
+  grade: z.coerce.number().int().min(1).max(6).optional(),
+  schoolId: z.string().uuid().optional(),
+  type: z.string().max(30).optional(),
+  goal: z.string().max(30).optional(),
+});
+export type RecommendFilters = z.infer<typeof RecommendFilters>;
+
+export const kstToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+
+/** 학원 정보·대상 학교 학사일정·학원 커리큘럼·주제 DB 를 읽어 추천한다(외부 검색·LLM 호출 없음). RLS 가 걸린 사용자 클라이언트로 읽는다. */
+export async function loadRecommendations(s: TenantSession & { tenantId: string }, f: RecommendFilters) {
+  const { db, tenantId } = s;
+  const today = kstToday();
+  const [{ tenant }, topics, targets, curricula, programs] = await Promise.all([
+    loadTenant(db, tenantId),
+    db
+      .from("content_topics")
+      .select(
+        "id, title, school_level, grade_from, grade_to, content_type, parent_concerns, marketing_goal, recommended_structure, recommended_months, timing, requires_school_data, event_types, content_topic_standards(achievement_standards(id, standard_code, original_text))",
+      )
+      .eq("subject", "영어")
+      .eq("is_active", true),
+    db.from("academy_school_targets").select("target_grade, schools(id, name, school_type)").eq("tenant_id", tenantId),
+    db.from("academy_curricula").select("id, school_level, grade, textbook, academy_programs(program_name), academy_curriculum_standards(standard_id)").eq("tenant_id", tenantId),
+    db.from("academy_programs").select("id, program_name, school_level, grade_from, grade_to").eq("tenant_id", tenantId).eq("is_active", true),
+  ]);
+  const err = [topics, targets, curricula, programs].find((r) => r.error)?.error;
+  if (err) throw err;
+
+  const tg: Target[] = (targets.data ?? []).flatMap((t) => {
+    const sc = t.schools as unknown as { id: string; name: string; school_type: string } | null;
+    return sc && sc.school_type !== "high" ? [{ school: { id: sc.id, name: sc.name, type: sc.school_type as Level }, grade: t.target_grade }] : [];
+  });
+  // 대상 학교의 최근 3주~앞으로 46일 일정만 읽는다(시험 직후·직전 주제용)
+  let events: SchoolEvent[] = [];
+  if (tg.length) {
+    const ev = await db
+      .from("school_events")
+      .select("id, school_id, title, event_type, grade, semester, start_date, end_date")
+      .in("school_id", tg.map((t) => t.school.id))
+      .gte("end_date", addDays(today, -21))
+      .lte("start_date", addDays(today, 46));
+    if (ev.error) throw ev.error;
+    events = (ev.data ?? []).map((e) => ({
+      id: e.id,
+      schoolId: e.school_id,
+      title: e.title,
+      type: e.event_type as EventType,
+      grade: e.grade,
+      semester: e.semester,
+      start: e.start_date,
+      end: e.end_date ?? e.start_date,
+    }));
+  }
+
+  type TopicRow = Omit<Topic, "standards"> & { content_topic_standards: { achievement_standards: { id: string; standard_code: string; original_text: string } | null }[] };
+  const ts: Topic[] = ((topics.data ?? []) as unknown as TopicRow[]).map(({ content_topic_standards, ...t }) => ({
+    ...t,
+    standards: content_topic_standards.flatMap((l) =>
+      l.achievement_standards ? [{ id: l.achievement_standards.id, code: l.achievement_standards.standard_code, text: l.achievement_standards.original_text }] : [],
+    ),
+  }));
+  const cs: Curriculum[] = (curricula.data ?? []).map((c) => ({
+    id: c.id,
+    level: c.school_level as Level,
+    grade: c.grade,
+    textbook: c.textbook,
+    programName: (c.academy_programs as unknown as { program_name: string } | null)?.program_name ?? null,
+    standardIds: (c.academy_curriculum_standards as { standard_id: string }[]).map((x) => x.standard_id),
+  }));
+  const ps: Program[] = (programs.data ?? []).map((p) => ({ id: p.id, name: p.program_name, level: p.school_level as Level | null, gradeFrom: p.grade_from, gradeTo: p.grade_to }));
+  const levels = (["elementary", "middle"] as const).filter((l) => tenant.grades.includes(l === "elementary" ? "초등" : "중등"));
+
+  const items = recommend(ts, { today, academyName: displayName(tenant), levels: levels.length ? [...levels] : ["elementary", "middle"], targets: tg, events, curricula: cs, programs: ps }, f);
+  return { today, tenant, items, targets: tg, hasAcademyData: { targets: tg.length > 0, curricula: cs.length > 0, programs: ps.length > 0 } };
+}
+
+/** 추천 카드 키(topicId:schoolId:grade:level)로 같은 추천을 서버에서 다시 계산해 찾는다(클라이언트가 보낸 근거는 믿지 않는다). */
+export async function findRecommendation(s: TenantSession & { tenantId: string }, key: string) {
+  const [, schoolId, grade, level] = key.split(":");
+  const f = RecommendFilters.safeParse({
+    level,
+    grade: grade === "-" ? undefined : grade,
+    schoolId: schoolId === "-" ? undefined : schoolId,
+  });
+  if (!f.success) return null;
+  const r = await loadRecommendations(s, f.data);
+  const item = r.items.find((x) => x.key === key);
+  return item ? { item, tenant: r.tenant as TenantProfile, today: r.today } : null;
+}

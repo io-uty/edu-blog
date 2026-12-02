@@ -29,6 +29,7 @@ export async function runBrief(i: PipelineInput, search: boolean): Promise<{ ana
     schema: z.object({ analysis: AnalysisSchema, plan: PlanSchema }),
     mock: () => ({ analysis: mockAnalysis(i.topic), plan: mockPlan(i.topic) }),
     maxTokens: 4000,
+    tag: "brief",
     ...(search && { tools: [{ type: "web_search_20260209" as const, name: "web_search" as const, max_uses: 2 }] }),
   });
 }
@@ -40,6 +41,7 @@ export function runDraft(i: PipelineInput, analysis: Analysis, plan: Plan): Prom
     schema: DraftSchema,
     mock: () => mockDraft(i.topic),
     maxTokens: 6000,
+    tag: "draft",
   });
 }
 
@@ -52,6 +54,7 @@ export async function runPolish(i: PipelineInput, draft: Draft): Promise<Draft> 
     schema: PolishSchema,
     mock: () => input,
     maxTokens: 8000,
+    tag: "polish",
     // 문체만 고치는 단계라 깊게 생각할 필요가 없다.
     model: LIGHT_MODEL,
     effort: "low",

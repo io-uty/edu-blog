@@ -11,6 +11,7 @@ import { displayName, type TenantProfile } from "@/lib/tenant";
 import { LAYOUT_CHOICES, LAYOUT_LABEL } from "./images";
 import { useRendered } from "./useRendered";
 import { PageHeader } from "./ui";
+import AcademyCurriculum from "./AcademyCurriculum";
 
 const tagsToText = (t: string[]) => t.map((x) => `#${x}`).join(" ");
 const textToTags = (v: string) =>
@@ -298,6 +299,7 @@ export default function SettingsView({
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-5 py-2 md:px-8" aria-label="설정 항목">
         {[
           ["set-academy", "학원 정보"],
+          ["set-curriculum", "커리큘럼/대상 학교"],
           ["set-format", "글 서식"],
           ["set-image", "이미지 디자인"],
           ["set-brand", "인사말/예약 링크"],
@@ -341,6 +343,13 @@ export default function SettingsView({
                 </ul>
               </Field>
             )}
+          </Section>
+          <Section
+            id="set-curriculum"
+            title="커리큘럼/대상 학교"
+            desc="대상 학교의 시험 일정, 학원 프로그램, 국가 교육과정 성취기준을 연결해 글 주제를 추천합니다. 입력한 내용만 쓰이며 다른 학원에는 보이지 않습니다."
+          >
+            <AcademyCurriculum tenant={tenant} notify={notify} />
           </Section>
 
           <Section id="set-format" title="글 서식" desc="본문 복사/자동 붙여넣기 때 네이버 에디터에 그대로 적용되는 서식입니다.">

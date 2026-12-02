@@ -18,6 +18,8 @@ export interface ImageItem {
   layout?: ImageLayout; // 없으면 블로그 설정의 기본 레이아웃
   illustration: "none" | "ready";
   photoId?: string; // 학원 사진 보관함에서 가져온 사진이면 그 id
+  assetId?: string; // 이미지 에셋 라이브러리에서 넣은 그림이면 그 id
+  assetCandidates?: { id: string; url: string; score: number; hasAlpha: boolean; description: string | null }[]; // 매칭 후보(자동으로 넣지 않은 자리는 사용자가 고른다)
   updatedAt: number;
 }
 

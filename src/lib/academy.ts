@@ -1,0 +1,51 @@
+// 학원 자체 커리큘럼·프로그램·대상 학교. 클라이언트·서버 공용 입력 형식(학원이 입력한 값만 저장한다).
+import { z } from "zod";
+
+export const SchoolLevel = z.enum(["elementary", "middle"]);
+export type SchoolLevel = z.infer<typeof SchoolLevel>;
+export const LEVEL_LABEL: Record<SchoolLevel, string> = { elementary: "초등", middle: "중등" };
+/** MVP 범위: 초3~6, 중1~3 */
+export const GRADES: Record<SchoolLevel, number[]> = { elementary: [3, 4, 5, 6], middle: [1, 2, 3] };
+
+const text = (n: number) => z.string().trim().max(n).optional().transform((v) => v || null);
+const gradeOk = (level: SchoolLevel, g: number) => GRADES[level].includes(g);
+
+export const ProgramInput = z
+  .object({
+    program_name: z.string().trim().min(1).max(60),
+    category: text(30),
+    school_level: SchoolLevel.nullable().optional(),
+    grade_from: z.number().int().nullable().optional(),
+    grade_to: z.number().int().nullable().optional(),
+    description: text(500),
+    strengths: z.array(z.string().trim().min(1).max(60)).max(5).default([]),
+  })
+  .refine((p) => !p.school_level || [p.grade_from, p.grade_to].every((g) => g == null || gradeOk(p.school_level!, g)), "학년 범위를 확인해 주세요.")
+  .refine((p) => p.grade_from == null || p.grade_to == null || p.grade_from <= p.grade_to, "학년 범위를 확인해 주세요.");
+
+export const CurriculumInput = z
+  .object({
+    school_level: SchoolLevel,
+    grade: z.number().int(),
+    program_id: z.string().uuid().nullable().optional(),
+    textbook: text(80),
+    publisher: text(40),
+    learning_stage: text(60),
+    lesson_goal: text(300),
+    teaching_method: text(300),
+    description: text(500),
+    standard_ids: z.array(z.string().uuid()).max(20).default([]),
+  })
+  .refine((c) => gradeOk(c.school_level, c.grade), "학년을 확인해 주세요.");
+
+export const TargetInput = z.object({
+  school_id: z.string().uuid(),
+  target_grade: z.number().int().min(1).max(6).nullable().optional(),
+  priority: z.number().int().min(1).max(3).default(1),
+});
+
+export type ProgramRow = z.infer<typeof ProgramInput> & { id: string };
+export type CurriculumRow = Omit<z.infer<typeof CurriculumInput>, "standard_ids"> & { id: string; standards: { id: string; code: string }[] };
+export type TargetRow = { id: string; school_id: string; target_grade: number | null; priority: number };
+export type SchoolOption = { id: string; name: string; school_type: SchoolLevel; region_dong: string | null };
+export type StandardOption = { id: string; code: string; text: string; domain: string };
