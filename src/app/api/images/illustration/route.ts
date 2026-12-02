@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { requireUser } from "@/lib/requestCtx";
-import { getSession, SUPABASE_ENABLED } from "@/lib/supabase/server";
+import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, UNAUTHORIZED } from "@/lib/supabase/server";
 import { consume, refund } from "@/lib/usage";
 import { randomUUID } from "node:crypto";
 import { IMAGE_STYLE } from "@/config/imageStyle";
@@ -26,14 +25,17 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
-  const denied = await requireUser();
-  if (denied) return denied;
+  // 학원이 없는 계정은 차감할 곳이 없으므로 막는다(막지 않으면 한도 없이 이미지 API 비용이 나간다)
+  const session = SUPABASE_ENABLED ? await getSession() : null;
+  if (SUPABASE_ENABLED) {
+    if (!session) return UNAUTHORIZED();
+    if (!session.tenantId) return NO_TENANT_YET();
+  }
   if (!KEY) return Response.json({ error: "일러스트 생성 API가 설정되지 않았습니다." }, { status: 501 });
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "일러스트 설명을 확인해 주세요." }, { status: 400 });
 
-  // 이미지 생성 사용량(로그인 사용 시 서버에서 차감, 실패하면 되돌림)
-  const session = SUPABASE_ENABLED ? await getSession() : null;
+  // 이미지 생성 사용량(서버에서 차감, 실패하면 되돌림)
   const key = `img:${randomUUID()}`;
   if (session?.tenantId) {
     const r = await consume(session.tenantId, session.user.id, "image", key).catch(() => null);

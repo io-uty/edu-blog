@@ -4,6 +4,9 @@ import { ArrowUp, Check, ChevronDown, Circle, Loader2, X } from "lucide-react";
 import type { Brand } from "@/lib/settings";
 import { formatTime, type DocRecord } from "@/lib/store";
 import { PixelMark } from "./Logo";
+import RecommendPanel from "./RecommendPanel";
+import PlanReview from "./PlanReview";
+import type { Recommendation } from "@/lib/recommend";
 
 export type StageStatus = "idle" | "running" | "done" | "error";
 export type StageState = { analysis: StageStatus; plan: StageStatus; draft: StageStatus; images: StageStatus };
@@ -45,6 +48,7 @@ export default function ComposeView({
   onGenerate,
   onOpen,
   notify,
+  recommend,
 }: {
   form: Form;
   setForm: (f: Form) => void;
@@ -61,6 +65,8 @@ export default function ComposeView({
   onGenerate: (resume: boolean) => void;
   onOpen: (id: string) => void;
   notify: (m: string) => void;
+  // 로그인(DB) 상태에서만: 학원 상황에 맞춘 추천 주제
+  recommend?: { picked: Recommendation | null; onPick: (r: Recommendation) => void; onApproved: (planId: string, title: string) => void };
 }) {
   const showProgress = busy || !!error;
   const submit = () => {
@@ -89,6 +95,14 @@ export default function ComposeView({
           <span className="block">안녕하세요{brand.name ? `, ${brand.name}` : ""}.</span>
           <span className="block text-brand">어떤 글을 쓸까요?</span>
         </h1>
+
+        {recommend && (
+          <div className="mb-5 w-full">
+            <RecommendPanel busy={busy} pickedKey={recommend.picked?.key ?? null} onPick={recommend.onPick} />
+            {recommend.picked && <PlanReview rec={recommend.picked} memo={form.memo} busy={busy} notify={notify} onApproved={recommend.onApproved} />}
+            <p className="mt-3 text-center text-xs text-sub">또는 직접 주제를 입력하세요</p>
+          </div>
+        )}
 
         <label htmlFor="topic" className="sr-only">글 주제</label>
         <div className={`compose-bar ${busy ? "is-busy" : ""}`}>

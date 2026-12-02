@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/server";
+import type { LlmCall } from "./llm";
 
 export type UsageType = "content" | "image";
 
@@ -68,6 +69,35 @@ export async function summary(tenantId: string): Promise<UsageSummary> {
     content: { used: sum("content"), limit: limit("content_limit") },
     image: { used: sum("image"), limit: limit("image_limit") },
   };
+}
+
+/** AI 호출 기록(실제 API 응답의 토큰 사용량). 실패해도 본 요청은 막지 않는다. */
+export async function saveLlmCalls(
+  calls: LlmCall[],
+  ref: { tenantId: string | null; userId: string | null; projectId?: string | null; planId?: string | null },
+) {
+  if (!calls.length) return;
+  const { error } = await supabaseAdmin()
+    .from("ai_call_logs")
+    .insert(
+      calls.map((c) => ({
+        tenant_id: ref.tenantId,
+        user_id: ref.userId,
+        project_id: ref.projectId ?? null,
+        content_plan_id: ref.planId ?? null,
+        request_type: c.requestType,
+        model_name: c.model,
+        input_tokens: c.inputTokens,
+        output_tokens: c.outputTokens,
+        cache_read_tokens: c.cacheReadTokens,
+        cache_write_tokens: c.cacheWriteTokens,
+        web_search_requests: c.webSearchRequests,
+        estimated_cost_usd: Number(c.costUsd.toFixed(6)),
+        latency_ms: c.latencyMs,
+        status: c.ok ? "ok" : "error",
+      })),
+    );
+  if (error) console.error("[ai_call_logs]", error.message);
 }
 
 /** 서버가 남기는 제품 이벤트(본문·개인정보는 넣지 않음) */

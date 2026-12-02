@@ -2,6 +2,9 @@
 
 # dependencies
 /node_modules
+# iCloud 동기화 제외(.nosync 실제 폴더 + 같은 이름 심볼릭 링크)
+*.nosync
+/.next
 /.pnp
 .pnp.*
 .yarn/*

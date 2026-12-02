@@ -46,6 +46,7 @@ export const SettingsInputSchema = z.object({
     illustrationNote: z.string().max(200).default(""),
     contact: z.string().max(60).default(""),
     rev: z.number().int().min(0).max(100).optional(),
+    templateId: z.string().max(80).nullable().default(null),
   }),
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { loadTemplates, type CardTemplate } from "@/lib/templateRender";
 import { ChevronRight, Download, ImagePlus, Loader2, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import { itemsToText, targetKey, textToItems, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
 import type { ImageDesign, ImageLayout } from "@/lib/settings";
@@ -36,6 +37,7 @@ export interface ImageActions {
   update: (id: string, patch: Partial<ImageItem>) => void;
   remove: (id: string) => void;
   removeIllustration: (id: string) => void;
+  useAsset: (id: string, c: NonNullable<ImageItem["assetCandidates"]>[number]) => void;
   download: (item: ImageItem) => void;
   open: (id: string) => void;
 }
@@ -237,6 +239,7 @@ export function ImageLightbox({
                 ))}
               </select>
             </div>
+            <TemplatePicker value={item.templateId} defaultId={actions.design.templateId} onChange={(templateId) => actions.update(item.id, { templateId })} />
             <div>
               <label className="label">상단 배지</label>
               <input className="field" value={item.copy.eyebrow} onChange={(e) => setCopy({ eyebrow: e.target.value })} />
@@ -295,6 +298,27 @@ export function ImageLightbox({
               )}
             </details>
           </div>
+          {!!item.assetCandidates?.length && item.copy.visual !== "card" && (
+            <div className="border-t border-line px-5 py-3">
+              <p className="mb-2 text-xs text-sub">추천 이미지 (글의 이미지 태그와 겹치는 에셋{item.assetId ? "" : " — 자동으로 넣지 않았습니다. 골라 주세요"})</p>
+              <div className="flex gap-2">
+                {item.assetCandidates.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={busy}
+                    title={c.description ?? ""}
+                    aria-label={`추천 이미지 넣기: ${c.description ?? c.id}`}
+                    className={`h-16 w-16 overflow-hidden rounded-lg bg-bg2 ring-1 ${item.assetId === c.id ? "ring-2 ring-brand" : "ring-line"}`}
+                    onClick={() => actions.useAsset(item.id, c)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.url} alt="" className="h-full w-full object-contain" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
             <button className="btn" disabled={busy || !actions.aiEnabled} onClick={() => actions.regenerate(item)}>
               <RefreshCw size={14} /> 문구 다시 만들기
@@ -325,6 +349,68 @@ export function ImageLightbox({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 디자인 에셋 카드뉴스 템플릿 고르기(미리보기는 템플릿 원래 문구, 적용하면 글의 문구로 채워진다).
+ * item: 이미지 하나(없음=블로그 설정 따름, "none"=기본 디자인) / settings: 블로그 전체 기본값(null=기본 디자인)
+ */
+export function TemplatePicker({ value, onChange, mode = "item", defaultId }: { value?: string | null; onChange: (id: string | undefined) => void; mode?: "item" | "settings"; defaultId?: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<CardTemplate[] | null>(null);
+  useEffect(() => {
+    if (open && !list) loadTemplates().then(setList);
+  }, [open, list]);
+  const status =
+    mode === "settings"
+      ? value ? `기본 템플릿: ${value}` : "기본 디자인(위 템플릿 3종)"
+      : value === "none" ? "기본 디자인(위 레이아웃)" : value ? `이 이미지: ${value}` : defaultId ? `블로그 설정 따름(${defaultId})` : "블로그 설정 따름(기본 디자인)";
+  return (
+    <div>
+      {mode === "item" && <label className="label">디자인 에셋 템플릿</label>}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-sub">{status}</span>
+        <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
+          {open ? "닫기" : "템플릿 고르기"}
+        </button>
+        {mode === "item" && value !== "none" && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange("none")}>
+            기본 디자인으로
+          </button>
+        )}
+        {value && (mode === "settings" || value !== "none") && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(undefined)}>
+            {mode === "settings" ? "기본 디자인으로" : "블로그 설정 따르기"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-2 max-h-[360px] overflow-y-auto rounded-lg border border-line p-2">
+          {!list ? (
+            <span className="spinner" />
+          ) : list.length === 0 ? (
+            <p className="text-xs text-sub">템플릿을 불러오지 못했습니다(로그인 상태에서만 쓸 수 있습니다).</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {list.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={`${t.id} · 글자 자리 ${t.text_count}개`}
+                  aria-label={`템플릿 ${t.id} 적용`}
+                  className={`overflow-hidden rounded-md bg-bg2 ring-1 ${value === t.id ? "ring-2 ring-brand" : "ring-line"}`}
+                  onClick={() => onChange(t.id)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={t.preview_url ?? ""} alt="" loading="lazy" className="block aspect-square w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

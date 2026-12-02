@@ -97,6 +97,7 @@ export interface ImageDesign {
   rev?: number; // 기본값 개편 버전(이전 저장값 이관용)
   illustrationStyle: IllustrationStyle;
   illustrationNote: string; // 추가 요청(예: 학생은 교복 차림)
+  templateId?: string | null; // 디자인 에셋 카드뉴스 템플릿(card_templates.id). 있으면 모든 이미지의 기본 디자인
 }
 
 /** 이미지 기본값을 바꿀 때 올린다. 이전 버전으로 저장된 레이아웃·그림체는 새 기본값으로 옮긴다. */
@@ -154,6 +155,7 @@ export const DEFAULT_SETTINGS: Settings = {
     rev: IMAGE_REV,
     illustrationStyle: "photo",
     illustrationNote: "",
+    templateId: null,
   },
 };
 

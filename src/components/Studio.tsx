@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive } from "@/lib/derive";
 import { idbDel, idbSet } from "@/lib/idb";
 import { targetKey, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
+import { assetToDataUrl, planImages, type Asset, type SlotTags } from "@/lib/assetMatch";
 import type { Analysis, Draft, Plan } from "@/lib/schemas";
+import type { Recommendation } from "@/lib/recommend";
 import { verticalOf } from "@/lib/prompt/verticals";
 import { AUTO_CLOSING, AUTO_GREETING, DEFAULT_SETTINGS, loadSettings, saveSettings, type ImageLayout, type Settings } from "@/lib/settings";
 import { EMPTY_TENANT, displayName, localTenantRepository, type TenantProfile } from "@/lib/tenant";
@@ -84,6 +86,9 @@ export default function Studio() {
   const [openImage, setOpenImage] = useState<string | null>(null);
 
   const [form, setForm] = useState<Form>({ topic: "", contentType: "", memo: "", regionIndex: null, images: true });
+  // 작성 화면에서 고른 추천 주제(다음 단계: 기획안 생성에 근거로 넘긴다)
+  const [picked, setPicked] = useState<Recommendation | null>(null);
+  const planRef = useRef<string | null>(null); // 승인한 기획안(있으면 DB 근거로 본문 1회 생성)
   const [busy, setBusy] = useState(false);
   const [runBuy] = useLock();
   const [stages, setStages] = useState<StageState>(IDLE);
@@ -394,8 +399,13 @@ export default function Studio() {
       idbDel(illustrationKey(id));
     },
     removeIllustration: (id) => {
-      patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, illustration: "none", updatedAt: Date.now() } : x)));
+      patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, illustration: "none", assetId: undefined, updatedAt: Date.now() } : x)));
       idbDel(illustrationKey(id));
+    },
+    useAsset: async (id, c) => {
+      const url = await assetToDataUrl(c, settings.image.bg);
+      if (!url || !(await idbSet(illustrationKey(id), url))) return notify("이미지를 불러오지 못했습니다. 다른 후보를 골라 주세요.");
+      patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, illustration: "ready", assetId: c.id, photoId: undefined, updatedAt: Date.now() } : x)));
     },
     download: async (item) => {
       try {
@@ -407,8 +417,34 @@ export default function Studio() {
     open: (id) => setOpenImage(id),
   });
 
+  /** 이미 생성된 본문과 image_tags 로 이미지 자리·문구·에셋을 정한다. 확실한 자리만 자동으로 넣고 나머지는 후보로 남긴다. */
+  async function placeImages(doc: DocRecord, tags: SlotTags[]): Promise<string | null> {
+    const res = await fetch("/api/assets").catch(() => null);
+    const assets: Asset[] = res?.ok ? ((await res.json()).assets ?? []) : [];
+    const plan = planImages(doc.draft, tags, doc.contentType, assets);
+    const items: ImageItem[] = await Promise.all(
+      plan.map(async (p) => {
+        const id = newId();
+        const url = p.auto ? await assetToDataUrl(p.auto, settings.image.bg) : null;
+        const ok = !!url && (await idbSet(illustrationKey(id), url));
+        return {
+          id,
+          kind: p.target.kind,
+          sectionIndex: p.target.sectionIndex,
+          copy: p.copy,
+          illustration: ok ? "ready" : "none",
+          assetId: ok ? p.auto!.id : undefined,
+          assetCandidates: p.candidates,
+          updatedAt: Date.now(),
+        };
+      }),
+    );
+    patchImages(doc.id, () => items);
+    return null;
+  }
+
   // ---------- 생성 ----------
-  async function generate(resume: boolean) {
+  async function generate(resume: boolean, override?: Partial<Form>) {
     if (busy) return; // 생성 중 다시 눌러도 중복 생성·차감하지 않는다
     setBusy(true);
     setGenError(null);
@@ -416,9 +452,10 @@ export default function Studio() {
       cache.current = {};
       setStages(IDLE);
     }
-    const input = { ...form, topic: form.topic.trim() };
+    const input = { ...form, ...override, topic: (override?.topic ?? form.topic).trim() };
     let failedMsg: string | null = null;
     let created: DocRecord | null = null;
+    let imageTags: SlotTags[] | null = null; // 기획안 경로: 본문과 함께 나온 이미지 태그(있으면 문구·그림을 LLM 없이 배치)
 
     try {
       const res = await fetch("/api/generate", {
@@ -439,6 +476,7 @@ export default function Studio() {
             .map((d) => postExcerpt(d.draft))
             .filter(Boolean),
           resume: resume ? cache.current : undefined,
+          planId: planRef.current ?? undefined,
         }),
       });
       if (res.status === 402) {
@@ -470,6 +508,7 @@ export default function Studio() {
           }
           if (ev.type === "result") {
             const now = Date.now();
+            imageTags = ev.extras?.image_tags ?? null;
             created = {
               id: ev.projectId ?? newId(),
               title: ev.draft.title,
@@ -494,6 +533,10 @@ export default function Studio() {
         }
       }
       if (!created && !failedMsg) failedMsg = "생성 결과를 받지 못했습니다. 다시 시도해 주세요.";
+      if (created) {
+        planRef.current = null; // 기획안은 한 번만 쓴다
+        setPicked(null);
+      }
     } catch (e) {
       failedMsg = e instanceof Error ? e.message : "서버에 연결하지 못했습니다.";
     }
@@ -519,8 +562,11 @@ export default function Studio() {
       // 이미지 문구는 글이 저장된 뒤 만든다. 실패해도 글은 그대로 남는다.
       if (input.images) {
         setStages((s) => ({ ...s, images: "running" }));
-        // 썸네일 + 글 성격에 맞게 고른 소주제 이미지(합계 2~5장)
-        const err = await requestCopy(doc.id, allTargets(doc.draft), doc.draft, { topic: doc.topic, contentType: doc.contentType }, true);
+        // 기획안 경로는 이미 생성된 본문·이미지 태그로 문구와 에셋을 배치한다(추가 LLM 호출 없음).
+        // 그 밖에는 기존대로 썸네일 + 글 성격에 맞게 고른 소주제 이미지(합계 2~5장) 문구를 만든다.
+        const err = imageTags
+          ? await placeImages(doc, imageTags)
+          : await requestCopy(doc.id, allTargets(doc.draft), doc.draft, { topic: doc.topic, contentType: doc.contentType }, true);
         setStages((s) => ({ ...s, images: err ? "error" : "done" }));
         if (err) notify(`글은 저장되었습니다. 이미지는 편집 화면에서 다시 만들어 주세요. (${err})`);
       }
@@ -547,7 +593,8 @@ export default function Studio() {
     for (const d of docs) {
       for (const it of d.images ?? []) {
         // 내용 정리 카드는 사진을 쓰지 않으므로 그림을 만들지 않는다(이미지 생성권 절약)
-        if (it.illustration !== "none" || it.copy.visual === "card" || autoIllustrated.current.has(it.id) || Date.now() - d.createdAt > 10 * 60_000) continue;
+        // 에셋 후보가 있는 자리는 사용자가 고르게 두고 AI 그림을 자동으로 만들지 않는다
+        if (it.illustration !== "none" || it.copy.visual === "card" || it.assetCandidates?.length || autoIllustrated.current.has(it.id) || Date.now() - d.createdAt > 10 * 60_000) continue;
         autoIllustrated.current.add(it.id);
         illustrate(d.id, it.id);
       }
@@ -738,7 +785,10 @@ export default function Studio() {
             : undefined
         }
         form={form}
-        setForm={setForm}
+        setForm={(f) => {
+          if (f.topic !== form.topic) planRef.current = null; // 주제를 직접 바꾸면 기획안 없이 기존 방식으로 쓴다
+          setForm(f);
+        }}
         brand={settings.brand}
         contentTypes={vertical.contentTypes}
         topicPlaceholder={`예) ${vertical.exampleTopics[0]}`}
@@ -751,6 +801,24 @@ export default function Studio() {
         onGenerate={generate}
         onOpen={(id) => go({ name: "edit", id })}
         notify={notify}
+        recommend={
+          cloud?.tenantId
+            ? {
+                picked,
+                onPick: (r) => {
+                  setPicked(r);
+                  planRef.current = null;
+                  setForm({ ...form, topic: r.title.slice(0, 200), contentType: vertical.contentTypes.includes(r.appContentType) ? r.appContentType : form.contentType });
+                },
+                onApproved: (planId, title) => {
+                  planRef.current = planId;
+                  const next = { topic: title.slice(0, 200) };
+                  setForm({ ...form, ...next });
+                  generate(false, next);
+                },
+              }
+            : undefined
+        }
       />
     );
   } else if (route.name === "list") {

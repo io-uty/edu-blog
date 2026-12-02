@@ -8,9 +8,11 @@ import { FONTS } from "@/lib/richtext";
 import { DEFAULT_SETTINGS, ILLUSTRATION_STYLES, NAME_TOKEN, resolveBrand, NAVER_FONT_SIZES, type IllustrationStyle, type Brand, type FormatTemplate, type ImageDesign, type ImageLayout, type Settings } from "@/lib/settings";
 import type { ImageItem } from "@/lib/store";
 import { displayName, type TenantProfile } from "@/lib/tenant";
-import { LAYOUT_CHOICES, LAYOUT_LABEL } from "./images";
+import { LAYOUT_CHOICES, LAYOUT_LABEL, TemplatePicker } from "./images";
 import { useRendered } from "./useRendered";
 import { PageHeader } from "./ui";
+import AcademyCurriculum from "./AcademyCurriculum";
+import ExamMaterials from "./ExamMaterials";
 
 const tagsToText = (t: string[]) => t.map((x) => `#${x}`).join(" ");
 const textToTags = (v: string) =>
@@ -298,6 +300,8 @@ export default function SettingsView({
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-5 py-2 md:px-8" aria-label="설정 항목">
         {[
           ["set-academy", "학원 정보"],
+          ["set-curriculum", "커리큘럼/대상 학교"],
+          ["set-exams", "시험 자료"],
           ["set-format", "글 서식"],
           ["set-image", "이미지 디자인"],
           ["set-brand", "인사말/예약 링크"],
@@ -341,6 +345,20 @@ export default function SettingsView({
                 </ul>
               </Field>
             )}
+          </Section>
+          <Section
+            id="set-curriculum"
+            title="커리큘럼/대상 학교"
+            desc="대상 학교의 시험 일정, 학원 프로그램, 국가 교육과정 성취기준을 연결해 글 주제를 추천합니다. 입력한 내용만 쓰이며 다른 학원에는 보이지 않습니다."
+          >
+            <AcademyCurriculum tenant={tenant} notify={notify} />
+          </Section>
+          <Section
+            id="set-exams"
+            title="시험 자료"
+            desc="학원이 가진 학교 시험지를 올리면 문항 유형·비율을 분석합니다. 원본은 우리 학원만 볼 수 있고, 학원이 확인한 분석만 글에 씁니다."
+          >
+            <ExamMaterials notify={notify} />
           </Section>
 
           <Section id="set-format" title="글 서식" desc="본문 복사/자동 붙여넣기 때 네이버 에디터에 그대로 적용되는 서식입니다.">
@@ -478,6 +496,9 @@ export default function SettingsView({
                       </button>
                     ))}
                   </div>
+                </Field>
+                <Field label="디자인 에셋 템플릿" hint="고르면 모든 썸네일·소주제 이미지가 이 템플릿으로 그려집니다. 글 내용이 템플릿 글자 자리에 채워집니다. 이미지마다 따로 바꿀 수도 있습니다.">
+                  <TemplatePicker mode="settings" value={im.templateId ?? null} onChange={(id) => setImage({ templateId: id ?? null })} />
                 </Field>
                 <Field label="상담 문구" hint="썸네일 위쪽에 표시(파일 폴더/말풍선)">
                   <input className="field" placeholder="예) 무료상담 02-000-0000" value={im.contact ?? ""} onChange={(e) => setImage({ contact: e.target.value })} />

@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
@@ -14,6 +15,44 @@ export const LIGHT_MODEL = process.env.ANTHROPIC_LIGHT_MODEL || "claude-haiku-5-
 export const MAIN_EFFORT: Effort = (process.env.LLM_EFFORT as Effort) || "medium";
 
 const client = IS_MOCK ? null : new Anthropic({ apiKey: API_KEY });
+
+/** API 응답의 실제 사용량 한 건(호출 1회) */
+export interface LlmCall {
+  requestType: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  webSearchRequests: number;
+  latencyMs: number;
+  costUsd: number;
+  ok: boolean;
+}
+
+// $/MTok (Anthropic 1st-party, 2026-11 기준). 캐시 쓰기는 5분 TTL 1.25배. 모르는 모델은 비용 null 대신 0으로 두고 토큰만 본다.
+const PRICE: Record<string, { in: number; out: number; read: number }> = {
+  "claude-sonnet-5-5": { in: 2, out: 10, read: 0.1 },
+  "claude-haiku-5-5": { in: 0.1, out: 0.5, read: 0.01 },
+  "claude-opus-5-5": { in: 4, out: 20, read: 0.2 },
+};
+const WEB_SEARCH_USD = 0.01; // 검색 1회당
+export function estimateCost(c: Omit<LlmCall, "costUsd" | "requestType" | "latencyMs" | "ok">) {
+  const p = PRICE[c.model];
+  if (!p) return 0;
+  return (c.inputTokens * p.in + c.outputTokens * p.out + c.cacheReadTokens * p.read + c.cacheWriteTokens * p.in * 1.25) / 1e6 + c.webSearchRequests * WEB_SEARCH_USD;
+}
+
+/** 요청 하나(글 생성 등) 동안의 AI 호출을 모은다. 호출부 시그니처를 바꾸지 않고 기록하려고 AsyncLocalStorage 를 쓴다. */
+const calls = new AsyncLocalStorage<LlmCall[]>();
+export async function withLlmCalls<T>(fn: () => Promise<T>): Promise<{ result?: T; error?: unknown; calls: LlmCall[] }> {
+  const list: LlmCall[] = [];
+  try {
+    return { result: await calls.run(list, fn), calls: list };
+  } catch (error) {
+    return { error, calls: list };
+  }
+}
 
 function extractJson(text: string): unknown {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -40,6 +79,10 @@ export async function generateJson<T>(opts: {
   model?: string;
   // 기본은 끔. 구조화 출력은 단계마다 스키마가 달라 접두부가 달라지므로, 실측(2026-11 로그)에서 cache_read가 항상 0이고 쓰기 비용(1.25배)만 들었다
   cache?: boolean;
+  // ai_call_logs.request_type (brief | draft | polish | content_plan ...)
+  tag?: string;
+  // 문서·이미지(시험지 PDF 등). 텍스트 지시문보다 앞에 둔다.
+  attachments?: Anthropic.ContentBlockParam[];
 }): Promise<T> {
   if (IS_MOCK || !client) return opts.schema.parse(opts.mock());
   // Claude Sonnet 5.5 는 사고(thinking)가 항상 켜져 있고 그 토큰도 max_tokens 에 포함된다.
@@ -47,13 +90,26 @@ export async function generateJson<T>(opts: {
   const maxTokens = Math.max(opts.maxTokens ?? 0, 16000);
   const model = opts.model ?? MODEL;
   const effort = opts.effort ?? MAIN_EFFORT;
+  const userContent: Anthropic.MessageParam["content"] = opts.attachments?.length ? [...opts.attachments, { type: "text", text: opts.user }] : opts.user;
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: opts.system, ...(opts.cache && { cache_control: { type: "ephemeral" as const } }) },
   ];
-  const logUsage = (u: Anthropic.Usage) =>
+  let started = Date.now();
+  const logUsage = (u: Anthropic.Usage, ok = true) => {
     console.info(
       `[llm:usage] model=${model} effort=${effort} search=${u.server_tool_use?.web_search_requests ?? 0} in=${u.input_tokens} cache_read=${u.cache_read_input_tokens ?? 0} cache_write=${u.cache_creation_input_tokens ?? 0} out=${u.output_tokens}`,
     );
+    const c = {
+      model,
+      inputTokens: u.input_tokens,
+      outputTokens: u.output_tokens,
+      cacheReadTokens: u.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+      webSearchRequests: u.server_tool_use?.web_search_requests ?? 0,
+    };
+    calls.getStore()?.push({ ...c, requestType: opts.tag ?? "other", latencyMs: Date.now() - started, costUsd: estimateCost(c), ok });
+    started = Date.now();
+  };
 
   // 1) 구조화 출력: API가 스키마에 맞는 JSON만 내도록 강제한다(문법이 깨진 JSON 방지).
   try {
@@ -61,7 +117,7 @@ export async function generateJson<T>(opts: {
       model,
       max_tokens: maxTokens,
       system,
-      messages: [{ role: "user", content: opts.user }],
+      messages: [{ role: "user", content: userContent }],
       ...(opts.tools && { tools: opts.tools }),
       output_config: { format: zodOutputFormat(opts.schema as z.ZodType<T>), effort },
     });
@@ -76,7 +132,7 @@ export async function generateJson<T>(opts: {
   }
 
   // 2) 대체: 텍스트로 JSON을 받아 검증하고, 실패하면 오류를 알려 1회 재시도한다.
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.user }];
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: userContent }];
   let lastErr: unknown;
 
   for (let attempt = 0; attempt < 2; attempt++) {
