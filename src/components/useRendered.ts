@@ -13,7 +13,7 @@ export const illustrationKey = (id: string) => `ill:${id}`;
 /** 이미지 항목을 렌더링한 PNG의 object URL. 문구·디자인·일러스트가 바뀌면 다시 그린다. */
 export function useRendered(item: ImageItem | undefined, design: ImageDesign) {
   const [url, setUrl] = useState<string | null>(null);
-  const sig = item ? JSON.stringify([item.copy, item.layout, item.templateId, item.illustration, item.updatedAt, design]) : "";
+  const sig = item ? JSON.stringify([item.copy, item.layout, item.templateId, item.illustration, item.updatedAt, design]) : ""; // design 에 기본 템플릿 포함
 
   useEffect(() => {
     if (!item) return;
@@ -38,8 +38,10 @@ export function useRendered(item: ImageItem | undefined, design: ImageDesign) {
 /** gif: 마지막 이미지는 움짤로 내보낸다(exporter.isAnimated). */
 export async function renderBlob(item: ImageItem, design: ImageDesign, gif = false): Promise<Blob> {
   // 디자인 에셋 템플릿을 고른 이미지는 그 템플릿으로 그린다(목록을 못 받으면 기본 디자인)
-  if (item.templateId) {
-    const tpl = (await loadTemplates()).find((t) => t.id === item.templateId);
+  // 이미지마다 고른 템플릿 → 없으면 블로그 설정의 기본 템플릿. "none" 은 기본 디자인 강제.
+  const tid = item.templateId ?? design.templateId;
+  if (tid && tid !== "none") {
+    const tpl = (await loadTemplates()).find((t) => t.id === tid);
     if (tpl) {
       const canvas = await renderTemplate(tpl, item.copy);
       return gif ? toGif(canvas) : canvasToBlob(canvas);

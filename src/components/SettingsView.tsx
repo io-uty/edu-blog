@@ -8,7 +8,7 @@ import { FONTS } from "@/lib/richtext";
 import { DEFAULT_SETTINGS, ILLUSTRATION_STYLES, NAME_TOKEN, resolveBrand, NAVER_FONT_SIZES, type IllustrationStyle, type Brand, type FormatTemplate, type ImageDesign, type ImageLayout, type Settings } from "@/lib/settings";
 import type { ImageItem } from "@/lib/store";
 import { displayName, type TenantProfile } from "@/lib/tenant";
-import { LAYOUT_CHOICES, LAYOUT_LABEL } from "./images";
+import { LAYOUT_CHOICES, LAYOUT_LABEL, TemplatePicker } from "./images";
 import { useRendered } from "./useRendered";
 import { PageHeader } from "./ui";
 import AcademyCurriculum from "./AcademyCurriculum";
@@ -496,6 +496,9 @@ export default function SettingsView({
                       </button>
                     ))}
                   </div>
+                </Field>
+                <Field label="디자인 에셋 템플릿" hint="고르면 모든 썸네일·소주제 이미지가 이 템플릿으로 그려집니다. 글 내용이 템플릿 글자 자리에 채워집니다. 이미지마다 따로 바꿀 수도 있습니다.">
+                  <TemplatePicker mode="settings" value={im.templateId ?? null} onChange={(id) => setImage({ templateId: id ?? null })} />
                 </Field>
                 <Field label="상담 문구" hint="썸네일 위쪽에 표시(파일 폴더/말풍선)">
                   <input className="field" placeholder="예) 무료상담 02-000-0000" value={im.contact ?? ""} onChange={(e) => setImage({ contact: e.target.value })} />

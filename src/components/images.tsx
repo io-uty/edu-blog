@@ -239,7 +239,7 @@ export function ImageLightbox({
                 ))}
               </select>
             </div>
-            <TemplatePicker value={item.templateId} onChange={(templateId) => actions.update(item.id, { templateId })} />
+            <TemplatePicker value={item.templateId} defaultId={actions.design.templateId} onChange={(templateId) => actions.update(item.id, { templateId })} />
             <div>
               <label className="label">상단 배지</label>
               <input className="field" value={item.copy.eyebrow} onChange={(e) => setCopy({ eyebrow: e.target.value })} />
@@ -353,29 +353,41 @@ export function ImageLightbox({
   );
 }
 
-/** 디자인 에셋 카드뉴스 템플릿 고르기(미리보기는 템플릿 원래 문구, 적용하면 이 글의 문구로 채워진다) */
-function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+/**
+ * 디자인 에셋 카드뉴스 템플릿 고르기(미리보기는 템플릿 원래 문구, 적용하면 글의 문구로 채워진다).
+ * item: 이미지 하나(없음=블로그 설정 따름, "none"=기본 디자인) / settings: 블로그 전체 기본값(null=기본 디자인)
+ */
+export function TemplatePicker({ value, onChange, mode = "item", defaultId }: { value?: string | null; onChange: (id: string | undefined) => void; mode?: "item" | "settings"; defaultId?: string | null }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<CardTemplate[] | null>(null);
   useEffect(() => {
     if (open && !list) loadTemplates().then(setList);
   }, [open, list]);
+  const status =
+    mode === "settings"
+      ? value ? `기본 템플릿: ${value}` : "기본 디자인(위 템플릿 3종)"
+      : value === "none" ? "기본 디자인(위 레이아웃)" : value ? `이 이미지: ${value}` : defaultId ? `블로그 설정 따름(${defaultId})` : "블로그 설정 따름(기본 디자인)";
   return (
     <div>
-      <label className="label">디자인 에셋 템플릿</label>
+      {mode === "item" && <label className="label">디자인 에셋 템플릿</label>}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-sub">{value ? `사용 중: ${value}` : "기본 템플릿(위 레이아웃)"}</span>
+        <span className="text-xs text-sub">{status}</span>
         <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
           {open ? "닫기" : "템플릿 고르기"}
         </button>
-        {value && (
+        {mode === "item" && value !== "none" && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange("none")}>
+            기본 디자인으로
+          </button>
+        )}
+        {value && (mode === "settings" || value !== "none") && (
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(undefined)}>
-            기본으로
+            {mode === "settings" ? "기본 디자인으로" : "블로그 설정 따르기"}
           </button>
         )}
       </div>
       {open && (
-        <div className="mt-2 max-h-[320px] overflow-y-auto rounded-lg border border-line p-2">
+        <div className="mt-2 max-h-[360px] overflow-y-auto rounded-lg border border-line p-2">
           {!list ? (
             <span className="spinner" />
           ) : list.length === 0 ? (
