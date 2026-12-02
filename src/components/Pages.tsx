@@ -44,7 +44,7 @@ export function ListView({
                     {d.mock ? (
                       <span className="rounded-full bg-bg2 px-2 py-0.5 text-sub">샘플</span>
                     ) : d.status === "published_confirmed" ? (
-                      <span className="rounded-full bg-[#e8f4ec] px-2 py-0.5 font-semibold text-ok">발행 완료</span>
+                      <span className="rounded-full bg-ok-soft px-2 py-0.5 font-semibold text-ok">발행 완료</span>
                     ) : (
                       <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand-dark">작성 중</span>
                     )}

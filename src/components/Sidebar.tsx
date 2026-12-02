@@ -85,7 +85,7 @@ export default function Sidebar({
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-white">
+    <div className="flex h-full w-full flex-col bg-bg2">
       <div className="hidden border-b border-line px-5 py-4 lg:block">
         <Logo />
         {tenantName && <p className="mt-2 truncate text-xs text-sub" title={tenantName}>{tenantName}</p>}
@@ -111,7 +111,7 @@ export default function Sidebar({
         ) : email ? (
           <div ref={box} className="relative">
             <button
-              className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-bg2"
+              className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-bg3"
               aria-expanded={open}
               aria-haspopup="true"
               onClick={() => setOpen((o) => !o)}

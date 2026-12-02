@@ -379,7 +379,12 @@ export function lineName(deck: string | null | undefined, list: CardTemplate[] |
   if (!deck) return "";
   if (deck === "none") return "기본 디자인";
   const cover = list?.filter((t) => t.deck === deck).sort((a, b) => a.slide_no - b.slide_no)[0];
-  const title = cover?.layers.flatMap((l) => (l.type === "text" && l.role === "title" && l.raw ? [l.raw.replace(/\s+/g, " ")] : [])).join(" ");
+  // 레이어 순서가 아니라 읽는 순서(위→아래, 왼→오른)로 이어야 "독도 는 왜 …"처럼 뒤섞이지 않는다
+  const title = cover?.layers
+    .flatMap((l) => (l.type === "text" && l.role === "title" && l.raw ? [l] : []))
+    .sort((a, b) => Math.round(a.box.y / 24) - Math.round(b.box.y / 24) || a.box.x - b.box.x)
+    .map((l) => l.raw!.replace(/\s+/g, " ").trim())
+    .join(" ");
   return title ? `${title.slice(0, 18)}${title.length > 18 ? "…" : ""}` : deck;
 }
 
@@ -411,19 +416,19 @@ export function TemplatePicker({
     <div>
       {mode === "item" && !initialOpen && <label className="label">디자인 에셋 템플릿</label>}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-sub">{status}</span>
+        <span className="w-full text-[14px] font-medium text-ink">{status}</span>
         {!initialOpen && (
           <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
             {open ? "닫기" : "라인 고르기"}
           </button>
         )}
         {mode === "item" && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(undefined)}>
+          <button type="button" className="btn btn-sm" onClick={() => onChange(undefined)}>
             글에 맞게 자동
           </button>
         )}
         {mode === "item" && value !== "none" && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange("none")}>
+          <button type="button" className="btn btn-sm" onClick={() => onChange("none")}>
             기본 디자인으로
           </button>
         )}

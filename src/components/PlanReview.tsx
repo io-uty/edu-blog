@@ -110,7 +110,7 @@ export default function PlanReview({
       <ul className="space-y-1">
         {o.education_points.map((p, i) => (
           <li key={i} className="flex items-start gap-2">
-            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[13px] ${p.ref === "일반" ? "bg-bg2 text-sub" : "bg-[#e7f5ec] text-ok"}`}>{p.ref === "일반" ? "일반 학습 조언" : `공식 근거 ${p.ref}`}</span>
+            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[13px] ${p.ref === "일반" ? "bg-bg2 text-sub" : "bg-ok-soft text-ok"}`}>{p.ref === "일반" ? "일반 학습 조언" : `공식 근거 ${p.ref}`}</span>
             <span>{p.point}</span>
           </li>
         ))}

@@ -50,7 +50,7 @@ const STATE_LABEL: Record<TenantRow["state"], string> = {
 const STATE_STYLE: Record<TenantRow["state"], string> = {
   trial: "bg-[#eaf2fc] text-[#1d5fae]",
   trial_used_up: "bg-[#fff1e0] text-warn",
-  paid: "bg-[#e6f4ea] text-ok",
+  paid: "bg-ok-soft text-ok",
   expired: "bg-bg2 text-sub",
   none: "bg-bg2 text-sub",
 };

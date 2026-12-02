@@ -225,7 +225,7 @@ export default function ComposeView({
             </ol>
             {busy && <p className="mt-3 text-center text-xs text-sub">보통 1~2분 걸립니다. 이 화면을 벗어나지 말아 주세요.</p>}
             {error && (
-              <p className="mt-3 rounded-xl bg-[#fdecec] px-4 py-3 text-[15px] leading-6 text-[#7a1020]" role="alert">
+              <p className="mt-3 rounded-xl bg-err-soft px-4 py-3 text-[15px] leading-6 text-[#7a1020]" role="alert">
                 {error}
                 {canResume && <span className="text-sub"> 완료된 단계는 보존되어 있습니다.</span>}
               </p>

@@ -8,7 +8,7 @@ import { CONTENT_TYPE_LABEL, MARKETING_GOALS, type Evidence, type Recommendation
 
 type Res = { today: string; items: Recommendation[]; total: number; schools: { id: string; name: string; type: string }[]; hasAcademyData: { targets: boolean; curricula: boolean; programs: boolean } };
 const EVIDENCE: Record<Evidence, { label: string; cls: string }> = {
-  VERIFIED: { label: "근거 확인", cls: "bg-[#e7f5ec] text-ok" },
+  VERIFIED: { label: "근거 확인", cls: "bg-ok-soft text-ok" },
   PARTIAL: { label: "일부 정보 필요", cls: "bg-[#fff4d6] text-[#8a6100]" },
   UNVERIFIED: { label: "근거 부족", cls: "bg-bg2 text-sub" },
 };
