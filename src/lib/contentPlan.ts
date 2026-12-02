@@ -3,6 +3,7 @@ import "server-only";
 // 프롬프트에는 이 주제와 관련된 DB 값만 넣는다(교육과정 전체·무관한 학년·다른 학교는 넣지 않음).
 import { z } from "zod";
 import { IMAGE_TAGS } from "./assetTags";
+import { examFacts, type ExamResultRow } from "./examAnalysis";
 import { JSON_ONLY } from "./prompt/common";
 import type { Level, Recommendation } from "./recommend";
 import { AnalysisSchema, DraftSchema, PlanSchema, type Analysis } from "./schemas";
@@ -15,7 +16,7 @@ export interface Fact { fact: string; source: string; ref: string }
 export interface Evidence {
   facts: Fact[]; // A 유형(공식 확인): 성취기준 원문·학사일정·교육과정 수치
   academy: string[]; // 학원이 입력한 정보(그대로만 사용)
-  ids: { kind: "standard" | "school_event" | "academy_curriculum" | "academy_program"; id: string }[];
+  ids: { kind: "standard" | "school_event" | "exam_result" | "academy_curriculum" | "academy_program"; id: string }[];
 }
 
 /** 추천 카드 + 주제에 필요한 교육과정 요소(어휘 수·권장 언어 형식·적용 시기·평가 지침)만 골라 근거를 만든다 */
@@ -26,6 +27,19 @@ export async function collectEvidence(db: TenantSession["db"], r: Recommendation
     const when = r.exam.start === r.exam.end ? r.exam.start : `${r.exam.start}~${r.exam.end}`;
     facts.push({ fact: `${r.exam.schoolName}${r.grades.length === 1 ? ` ${r.grades[0]}학년` : ""} ${r.exam.title}: ${when}`, source: NEIS_SOURCE, ref: "NEIS" });
     if (r.exam.id) ids.push({ kind: "school_event", id: r.exam.id });
+  }
+
+  // 학원이 확인한 시험지 분석만 사실 근거로(비율·시험지에서 직접 센 반복 유형). 추정·확인 전 분석은 넣지 않는다.
+  if (r.examAnalysis?.verified) {
+    const { data: res } = await db
+      .from("exam_analysis_results")
+      .select("total_question_count, multiple_choice_ratio, written_question_ratio, grammar_ratio, vocabulary_ratio, reading_ratio, recurring_patterns, evidence_status")
+      .eq("id", r.examAnalysis.resultId)
+      .maybeSingle();
+    if (res) {
+      for (const fact of examFacts(res as ExamResultRow, r.examAnalysis.label)) facts.push({ fact, source: "학원이 제공하고 확인한 학교 시험지 분석", ref: "시험분석" });
+      ids.push({ kind: "exam_result", id: r.examAnalysis.resultId });
+    }
   }
 
   const level: Level = r.level === "both" ? "middle" : r.level;
@@ -108,14 +122,17 @@ export const PlanOutSchema = z.object({
 });
 export type PlanOut = z.infer<typeof PlanOutSchema>;
 
-const evidenceBlock = (e: Evidence) =>
+// omitFacts: 본문 단계에서는 사실 목록이 이미 verified_facts 로 가므로 규칙만 붙인다
+const evidenceBlock = (e: Evidence, omitFacts = false) =>
   [
     "[DB에서 확인된 자료 — 이것만 공식 사실(A 유형)로 쓸 수 있다]",
-    ...e.facts.map((f) => `- (${f.ref}) ${f.fact}  〔출처: ${f.source}〕`),
+    ...(omitFacts ? [] : e.facts).map((f) => `- (${f.ref}) ${f.fact}  〔출처: ${f.source}〕`),
     e.academy.length ? "\n[학원이 입력한 정보 — 적힌 그대로만 쓰고 보충하지 않는다]" : "[학원이 입력한 커리큘럼·프로그램 정보: 없음 — 학원 수업 내용·교재·프로그램을 지어내지 않는다]",
     ...e.academy.map((a) => `- ${a}`),
     "\n[자료가 없는 것]",
-    "- 학교별 시험 범위·출제 경향·문항 유형·배점: 등록된 시험 자료가 없다. 추측해서 쓰지 말고, 범위는 '학교 공지·교과서 단원에서 확인하세요'로 안내한다.",
+    e.facts.some((f) => f.ref === "시험분석")
+      ? "- 학교 시험: 출제 비율·반복 유형은 위 (시험분석) 사실만 쓴다(학원 제공 자료이므로 '이전 시험을 분석해 보면'처럼 쓰고 특정 문제를 옮겨 적지 않는다). 이번 시험 범위·문항은 추측하지 말고 학교 공지로 확인하도록 안내한다."
+      : "- 학교별 시험 범위·출제 경향·문항 유형·배점: 등록된(확인된) 시험 자료가 없다. 추측해서 쓰지 말고, 범위는 '학교 공지·교과서 단원에서 확인하세요'로 안내한다.",
     "- 웹 검색은 하지 않는다. 위 목록에 없는 제도·일정·수치는 쓰지 않는다.",
   ].join("\n");
 
@@ -180,7 +197,7 @@ export function cleanRefs(refs: DraftPlus["evidence_references"], e: Evidence) {
 // 사실 근거는 분석의 verified_facts 로 이미 넘어가므로 여기서는 학원 정보와 '자료 없음' 규칙만 붙인다(같은 근거 중복 전송 방지)
 export const DRAFT_EXTRA = (e: Evidence) => `
 [근거 표시] verified_facts 의 각 사실은 다음 표시로 가리킨다: ${e.facts.map((f, i) => `${i + 1}=${f.ref}`).join(", ")}
-${evidenceBlock({ ...e, facts: [] }).split("\n").slice(1).join("\n")}
+${evidenceBlock(e, true).split("\n").slice(1).join("\n")}
 
 [추가 출력 — 같은 JSON 에 함께]
 - summary: 글의 핵심 요약 2~4문장(본문 문장 반복 금지).

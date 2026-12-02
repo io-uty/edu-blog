@@ -59,6 +59,7 @@ export async function POST(req: Request) {
       tenant_id: s.tenantId,
       topic_id: r.topicId,
       school_id: r.school?.id ?? null,
+      exam_analysis_result_id: r.examAnalysis?.verified ? r.examAnalysis.resultId : null,
       content_type: r.contentType,
       target_audience: out.analysis.target_reader,
       marketing_goal: r.marketingGoal,

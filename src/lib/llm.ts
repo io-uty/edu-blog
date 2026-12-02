@@ -81,6 +81,8 @@ export async function generateJson<T>(opts: {
   cache?: boolean;
   // ai_call_logs.request_type (brief | draft | polish | content_plan ...)
   tag?: string;
+  // 문서·이미지(시험지 PDF 등). 텍스트 지시문보다 앞에 둔다.
+  attachments?: Anthropic.ContentBlockParam[];
 }): Promise<T> {
   if (IS_MOCK || !client) return opts.schema.parse(opts.mock());
   // Claude Sonnet 5.5 는 사고(thinking)가 항상 켜져 있고 그 토큰도 max_tokens 에 포함된다.
@@ -88,6 +90,7 @@ export async function generateJson<T>(opts: {
   const maxTokens = Math.max(opts.maxTokens ?? 0, 16000);
   const model = opts.model ?? MODEL;
   const effort = opts.effort ?? MAIN_EFFORT;
+  const userContent: Anthropic.MessageParam["content"] = opts.attachments?.length ? [...opts.attachments, { type: "text", text: opts.user }] : opts.user;
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: opts.system, ...(opts.cache && { cache_control: { type: "ephemeral" as const } }) },
   ];
@@ -114,7 +117,7 @@ export async function generateJson<T>(opts: {
       model,
       max_tokens: maxTokens,
       system,
-      messages: [{ role: "user", content: opts.user }],
+      messages: [{ role: "user", content: userContent }],
       ...(opts.tools && { tools: opts.tools }),
       output_config: { format: zodOutputFormat(opts.schema as z.ZodType<T>), effort },
     });
@@ -129,7 +132,7 @@ export async function generateJson<T>(opts: {
   }
 
   // 2) 대체: 텍스트로 JSON을 받아 검증하고, 실패하면 오류를 알려 1회 재시도한다.
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.user }];
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: userContent }];
   let lastErr: unknown;
 
   for (let attempt = 0; attempt < 2; attempt++) {

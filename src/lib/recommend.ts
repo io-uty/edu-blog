@@ -26,6 +26,18 @@ export interface Target { school: School; grade: number | null }
 export interface SchoolEvent { id?: string; schoolId: string; title: string; type: EventType; grade: number | null; semester: number | null; start: string; end: string }
 export interface Curriculum { id: string; level: Level; grade: number; textbook: string | null; programName: string | null; standardIds: string[] }
 export interface Program { id: string; name: string; level: Level | null; gradeFrom: number | null; gradeTo: number | null }
+/** 학원이 올린 시험지의 분석 결과(학원 전용 자료). verified=false 면 이유에만 '확인 전'으로 보이고 글 근거로는 쓰지 않는다. */
+export interface ExamInfo {
+  resultId: string;
+  schoolId: string;
+  grade: number;
+  year: number;
+  label: string;
+  verified: boolean;
+  total: number;
+  written: number;
+  grammar: number;
+}
 export interface Filters { level?: Level; grade?: number; schoolId?: string; type?: string; goal?: string }
 export interface Ctx {
   today: string; // YYYY-MM-DD (한국 날짜)
@@ -35,6 +47,7 @@ export interface Ctx {
   events: SchoolEvent[];
   curricula: Curriculum[];
   programs: Program[];
+  exams?: ExamInfo[];
 }
 
 export type Evidence = "VERIFIED" | "PARTIAL" | "UNVERIFIED";
@@ -48,6 +61,7 @@ export interface Recommendation {
   grades: number[];
   school: School | null;
   exam: (SchoolEvent & { schoolName: string; daysLeft: number }) | null;
+  examAnalysis: ExamInfo | null;
   curricula: Curriculum[];
   programs: Program[];
   standards: Topic["standards"];
@@ -186,8 +200,19 @@ export function recommend(topics: Topic[], ctx: Ctx, f: Filters = {}): Recommend
       else if (curricula.length) reasons.push(`학원 ${curricula.map((x) => `${x.grade}학년`).join("·")} 커리큘럼이 등록되어 있음`);
       if (programs.length) reasons.push(`연결할 수 있는 학원 프로그램: ${programs.map((p) => p.name).join(", ")}`);
       if (topic.recommended_months.includes(month)) reasons.push(`${month}월은 이 주제의 권장 시기`);
+      // 같은 학교·학년의 시험지 분석(학원 제공): 최근 학년도, 확인된 것 우선
+      const examAnalysis =
+        c.school && (topic.content_type === "school_exam" || topic.content_type === "recruitment")
+          ? ((ctx.exams ?? [])
+              .filter((x) => x.schoolId === c.school!.id && grades.includes(x.grade))
+              .sort((a, b) => Number(b.verified) - Number(a.verified) || b.year - a.year)[0] ?? null)
+          : null;
+      if (examAnalysis)
+        reasons.push(`${examAnalysis.label} 시험지 분석(학원 제공, ${examAnalysis.verified ? "확인 완료" : "확인 전 — 글에는 쓰지 않음"}): ${examAnalysis.total}문항, 서술형·단답형 ${examAnalysis.written}%, 문법 ${examAnalysis.grammar}%`);
 
-      const S = c.event ? sScore(topic.timing, c.daysLeft) : topic.event_types.length && !c.event ? 0 : ctx.targets.some((t) => t.school.type === c.level) ? 30 : 0;
+      const S0 = c.event ? sScore(topic.timing, c.daysLeft) : topic.event_types.length && !c.event ? 0 : ctx.targets.some((t) => t.school.type === c.level) ? 30 : 0;
+      // 확인된 시험지 분석이 있으면 학교 시험 근거가 더 탄탄하다
+      const S = Math.min(100, S0 + (examAnalysis?.verified && S0 > 0 ? 15 : 0));
       const C = Math.min(100, (curricula.length ? 50 : 0) + (overlap.length ? 30 : 0) + (overlap.length >= 2 ? 20 : 0) + (programs.length ? 20 : 0));
       const next = (month % 12) + 1;
       const T = Math.max(
@@ -217,6 +242,7 @@ export function recommend(topics: Topic[], ctx: Ctx, f: Filters = {}): Recommend
         grades,
         school: c.school,
         exam: c.event && c.school ? { ...c.event, schoolName: c.school.name, daysLeft: c.daysLeft } : null,
+        examAnalysis,
         curricula,
         programs,
         standards: topic.standards,

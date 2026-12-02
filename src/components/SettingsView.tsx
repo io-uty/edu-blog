@@ -12,6 +12,7 @@ import { LAYOUT_CHOICES, LAYOUT_LABEL } from "./images";
 import { useRendered } from "./useRendered";
 import { PageHeader } from "./ui";
 import AcademyCurriculum from "./AcademyCurriculum";
+import ExamMaterials from "./ExamMaterials";
 
 const tagsToText = (t: string[]) => t.map((x) => `#${x}`).join(" ");
 const textToTags = (v: string) =>
@@ -300,6 +301,7 @@ export default function SettingsView({
         {[
           ["set-academy", "학원 정보"],
           ["set-curriculum", "커리큘럼/대상 학교"],
+          ["set-exams", "시험 자료"],
           ["set-format", "글 서식"],
           ["set-image", "이미지 디자인"],
           ["set-brand", "인사말/예약 링크"],
@@ -350,6 +352,13 @@ export default function SettingsView({
             desc="대상 학교의 시험 일정, 학원 프로그램, 국가 교육과정 성취기준을 연결해 글 주제를 추천합니다. 입력한 내용만 쓰이며 다른 학원에는 보이지 않습니다."
           >
             <AcademyCurriculum tenant={tenant} notify={notify} />
+          </Section>
+          <Section
+            id="set-exams"
+            title="시험 자료"
+            desc="학원이 가진 학교 시험지를 올리면 문항 유형·비율을 분석합니다. 원본은 우리 학원만 볼 수 있고, 학원이 확인한 분석만 글에 씁니다."
+          >
+            <ExamMaterials notify={notify} />
           </Section>
 
           <Section id="set-format" title="글 서식" desc="본문 복사/자동 붙여넣기 때 네이버 에디터에 그대로 적용되는 서식입니다.">

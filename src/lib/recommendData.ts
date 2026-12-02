@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { recommend, type Curriculum, type EventType, type Level, type Program, type SchoolEvent, type Target, type Topic } from "./recommend";
+import { recommend, type Curriculum, type EventType, type ExamInfo, type Level, type Program, type SchoolEvent, type Target, type Topic } from "./recommend";
 import type { TenantSession } from "./supabase/server";
+import { examLabel } from "./examStore";
 import { displayName, type TenantProfile } from "./tenant";
 import { loadTenant } from "./tenantDb";
 
@@ -63,6 +64,25 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
     }));
   }
 
+  // 대상 학교의 시험지 분석(학원 전용 + 공개, RLS 가 거른다). 자료마다 가장 최근에 끝난 분석 하나.
+  let exams: ExamInfo[] = [];
+  if (tg.length) {
+    const ex = await db
+      .from("exam_materials")
+      .select("school_id, grade, academic_year, semester, exam_type, exam_analysis_runs(status, created_at, exam_analysis_results(id, total_question_count, written_question_ratio, grammar_ratio, evidence_status))")
+      .in("school_id", tg.map((t) => t.school.id));
+    if (ex.error) throw ex.error;
+    type Run = { status: string; created_at: string; exam_analysis_results: { id: string; total_question_count: number | null; written_question_ratio: number | null; grammar_ratio: number | null; evidence_status: string }[] };
+    exams = (ex.data ?? []).flatMap((m) => {
+      const run = (m.exam_analysis_runs as Run[]).filter((r) => r.status === "done").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      const res = run?.exam_analysis_results[0];
+      const school = tg.find((t) => t.school.id === m.school_id)?.school.name ?? "";
+      return res?.total_question_count
+        ? [{ resultId: res.id, schoolId: m.school_id, grade: m.grade, year: m.academic_year, label: examLabel(m, school), verified: res.evidence_status === "VERIFIED", total: res.total_question_count, written: Number(res.written_question_ratio), grammar: Number(res.grammar_ratio) }]
+        : [];
+    });
+  }
+
   type TopicRow = Omit<Topic, "standards"> & { content_topic_standards: { achievement_standards: { id: string; standard_code: string; original_text: string } | null }[] };
   const ts: Topic[] = ((topics.data ?? []) as unknown as TopicRow[]).map(({ content_topic_standards, ...t }) => ({
     ...t,
@@ -81,7 +101,7 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
   const ps: Program[] = (programs.data ?? []).map((p) => ({ id: p.id, name: p.program_name, level: p.school_level as Level | null, gradeFrom: p.grade_from, gradeTo: p.grade_to }));
   const levels = (["elementary", "middle"] as const).filter((l) => tenant.grades.includes(l === "elementary" ? "초등" : "중등"));
 
-  const items = recommend(ts, { today, academyName: displayName(tenant), levels: levels.length ? [...levels] : ["elementary", "middle"], targets: tg, events, curricula: cs, programs: ps }, f);
+  const items = recommend(ts, { today, academyName: displayName(tenant), levels: levels.length ? [...levels] : ["elementary", "middle"], targets: tg, events, curricula: cs, programs: ps, exams }, f);
   return { today, tenant, items, targets: tg, hasAcademyData: { targets: tg.length > 0, curricula: cs.length > 0, programs: ps.length > 0 } };
 }
 

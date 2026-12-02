@@ -41,6 +41,16 @@ describe("콘텐츠 주제 추천", () => {
     expect(r.evidence).toBe("VERIFIED");
   });
 
+  it("같은 학교·학년의 시험지 분석은 이유에 붙고, 확인 전이면 '글에는 쓰지 않음'으로 표시한다", () => {
+    const exam = { resultId: "x", schoolId: "s1", grade: 2, year: 2026, label: "행당중학교 2학년 2026학년도 1학기 기말고사", verified: false, total: 20, written: 30, grammar: 40 };
+    const [partial] = recommend([examTopic], ctx({ targets: [{ school, grade: null }], events: [{ ...final2, start: "2026-12-20", end: "2026-12-22" }], exams: [exam] }));
+    expect(partial.examAnalysis?.resultId).toBe("x");
+    expect(partial.reasons.join()).toContain("확인 전 — 글에는 쓰지 않음");
+    const [verified] = recommend([examTopic], ctx({ targets: [{ school, grade: null }], events: [{ ...final2, start: "2026-12-20", end: "2026-12-22" }], exams: [{ ...exam, verified: true }] }));
+    expect(verified.parts.S).toBeGreaterThan(partial.parts.S);
+    expect(verified.reasons.join()).toContain("확인 완료");
+  });
+
   it("학교 시험 데이터가 없으면 학교 시험 주제를 추천하지 않는다(지어내지 않음)", () => {
     expect(recommend([examTopic], ctx({ targets: [{ school, grade: null }] }))).toEqual([]);
     expect(recommend([examTopic], ctx())).toEqual([]);
