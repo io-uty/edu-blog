@@ -8,7 +8,7 @@ import type { Settings } from "@/lib/settings";
 import type { TenantProfile } from "@/lib/tenant";
 import type { DocRecord, Quality } from "@/lib/store";
 import DocEditor from "./DocEditor";
-import { ImageGallery, ImageLightbox, imageNumber, type ImageActions } from "./images";
+import { DesignPanel, ImageGallery, ImageLightbox, imageNumber, type ImageActions } from "./images";
 import ReviewPanel from "./ReviewPanel";
 import { PageHeader, StepBar } from "./ui";
 
@@ -24,7 +24,8 @@ export function SaveLabel({ save }: { save: SaveState }) {
   return <>자동 저장</>;
 }
 
-type Tab = "review" | "images";
+type Tab = "review" | "images" | "design";
+const TAB_LABEL = (t: Tab, n: number) => (t === "review" ? "검토" : t === "images" ? `이미지 ${n}` : "디자인");
 
 export default function EditorView({
   doc,
@@ -82,14 +83,6 @@ export default function EditorView({
     { id: "blk-tags", label: "태그" },
   ];
 
-  const openTab = (t: Tab) => {
-    if (panel && tab === t) setPanel(false);
-    else {
-      setTab(t);
-      setPanel(true);
-    }
-  };
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -98,11 +91,8 @@ export default function EditorView({
         status={<SaveLabel save={save} />}
         actions={
           <>
-            <button className="btn" onClick={() => openTab("review")} aria-pressed={panel && tab === "review"}>
-              <PanelRight size={16} /> 검토
-            </button>
-            <button className="btn" onClick={() => openTab("images")} aria-pressed={panel && tab === "images"}>
-              이미지 {images.length}
+            <button className="btn" onClick={() => setPanel((p) => !p)} aria-pressed={panel}>
+              <PanelRight size={16} /> {panel ? "도구 닫기" : "검토·이미지·디자인"}
             </button>
             <button className="btn btn-primary" onClick={onPublish}>
               <Send size={15} /> 발행 준비 →
@@ -110,7 +100,11 @@ export default function EditorView({
           </>
         }
       />
-      <StepBar current={1} />
+      <StepBar current={1} next={<>글과 이미지를 확인한 뒤 <b>발행 준비</b>를 누르세요.{quality.issues.length > 0 && (
+        <button className="ml-2 font-semibold text-warn underline underline-offset-2" onClick={() => { setTab("review"); setPanel(true); }}>
+          검토할 곳 {quality.issues.length}개 보기
+        </button>
+      )}</>} />
       {tip && (
         <div className="mx-4 mt-3 flex items-start gap-3 rounded-2xl border border-[#fbd9cc] bg-brand-soft px-5 py-3 text-[14px] leading-6 md:mx-6">
           <Lightbulb size={18} className="mt-0.5 shrink-0 text-brand" />
@@ -118,7 +112,7 @@ export default function EditorView({
             <p>
               <b>글을 바로 고칠 수 있습니다.</b> 고칠 문장을 선택하면 <b>문장 다듬기/길이 줄이기</b> 같은 도구가 나타납니다.
             </p>
-            <p className="text-sub">이미지를 누르면 크게 보고 문구를 바꿀 수 있고, 수정한 내용은 자동으로 저장됩니다. 다 확인했으면 위쪽 <b>발행 준비</b>를 누르세요.</p>
+            <p className="text-sub">이미지를 누르면 크게 보고 문구를 바꿀 수 있고, 수정한 내용은 자동으로 저장됩니다.</p>
           </div>
           <button className="btn btn-ghost btn-sm" onClick={closeTip} aria-label="안내 닫기">
             <X size={15} />
@@ -170,13 +164,13 @@ export default function EditorView({
             className="fixed inset-y-0 right-0 z-30 flex w-[320px] flex-col border-l border-line bg-white shadow-lg xl:static xl:z-auto xl:shadow-none"
           >
             <div className="flex shrink-0 items-center border-b border-line">
-              {(["review", "images"] as Tab[]).map((t) => (
+              {(["review", "images", "design"] as Tab[]).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
                   className={`h-11 flex-1 border-b-2 text-[14px] ${tab === t ? "border-brand font-semibold" : "border-transparent text-sub"}`}
                 >
-                  {t === "review" ? "검토" : `이미지 ${images.length}`}
+                  {TAB_LABEL(t, images.length)}
                 </button>
               ))}
               <button className="btn btn-ghost btn-sm mx-1 xl:hidden" onClick={() => setPanel(false)}>
@@ -186,8 +180,10 @@ export default function EditorView({
             <div className="min-h-0 flex-1 overflow-y-auto">
               {tab === "review" ? (
                 <ReviewPanel doc={doc} quality={quality} onJump={jumpTo} />
-              ) : (
+              ) : tab === "images" ? (
                 <ImageGallery items={images} actions={imageActions} sectionCount={doc.draft.sections.length} />
+              ) : (
+                <DesignPanel items={images} actions={imageActions} />
               )}
             </div>
           </aside>

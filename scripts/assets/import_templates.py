@@ -90,7 +90,7 @@ def main():
                 texts.append({
                     "z": l["z"], "type": "text", "box": b, "raw": raw.strip(), "pt": max(r["size_pt"] for r in runs),
                     "px": round(b["h"] / lines * 0.78, 1), "color": runs[0]["color"], "bold": bool(BOLD.search(runs[0]["font"] or "")),
-                    "align": "center" if abs(b["x"] + b["w"] / 2 - 540) < 30 else "left",
+                    "align": "center" if abs(b["x"] + b["w"] / 2 - 540) < 30 else "left", "font": runs[0]["font"] or "",
                 })
             if len(texts) > MAX_TEXTS or not texts:
                 skipped += 1
@@ -115,7 +115,7 @@ def main():
                     t = next((t for t in texts if t["z"] == l["z"]), None)
                     if not t:
                         continue
-                    out_layers.append({k: t[k] for k in ("z", "type", "box", "px", "color", "bold", "align", "role", "idx")})
+                    out_layers.append({k: t[k] for k in ("z", "type", "box", "px", "color", "bold", "align", "role", "idx", "font", "raw")})
                     # 미리보기에는 원래 문구를 비슷한 글꼴로 그린다
                     size = max(8, int(t["px"]))
                     f = font_cache.setdefault(size, ImageFont.truetype(FONT, size, index=6 if t["bold"] else 2))

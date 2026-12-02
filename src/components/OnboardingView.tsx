@@ -291,7 +291,7 @@ export default function OnboardingView({
                   onClick={() => toggleType(a)}
                 >
                   {types.includes(a) && <Check size={12} />} {a}
-                  {types.length > 1 && types[0] === a && <span className="ml-auto text-[11px] font-normal text-sub">대표</span>}
+                  {types.length > 1 && types[0] === a && <span className="ml-auto text-[13px] font-normal text-sub">대표</span>}
                 </button>
               ))}
             </div>

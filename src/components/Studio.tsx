@@ -36,6 +36,7 @@ import { getPhoto, listPhotoIds, pickPhoto } from "@/lib/photos";
 import { MAX_RECENT, postExcerpt } from "@/lib/prompt/tenant";
 import { autoLayout, normalizeLayout } from "@/lib/imageRender";
 import { useLock } from "@/lib/useLock";
+import { assignLine, deckOf, lineOf, loadTemplates, pickLine } from "@/lib/templateRender";
 
 export type Route =
   | { name: "compose" }
@@ -298,6 +299,24 @@ export default function Studio() {
     [mutateDocs],
   );
 
+  /**
+   * 글의 이미지를 한 라인(덱)의 템플릿으로 맞춘다.
+   * deck 없음: 라인은 그대로 두고 아직 템플릿이 없는 이미지만 채운다 / null: 블로그 기본 라인 → 없으면 글에 맞는 라인을 자동으로 / 문자열: 그 라인("none"=기본 디자인)으로 모두 다시.
+   * pin: 사용자가 직접 고른 슬라이드(그 이미지는 그대로 두고 나머지를 같은 라인으로).
+   */
+  const applyLine = useCallback(
+    async (docId: string, deck?: string | null, pin?: { id: string; templateId: string }) => {
+      const templates = await loadTemplates();
+      if (!templates.length) return;
+      patchImages(docId, (imgs) => {
+        const base = deck === undefined ? imgs : imgs.map((i) => ({ ...i, templateId: pin?.id === i.id ? pin.templateId : undefined }));
+        const d = deck === undefined ? lineOf(imgs) : (deck ?? deckOf(settings.image.templateId) ?? pickLine(base, templates));
+        return d ? assignLine(base, templates, d) : imgs;
+      });
+    },
+    [patchImages, settings.image.templateId],
+  );
+
   /** 지정한 자리의 이미지 문구를 (다시) 만든다. 다른 이미지는 건드리지 않는다. */
   const requestCopy = useCallback(
     async (docId: string, targets: ImageTarget[], draftOverride?: Draft, meta?: { topic: string; contentType: string }, auto = false): Promise<string | null> => {
@@ -331,6 +350,7 @@ export default function Studio() {
           }
           return next;
         });
+        await applyLine(docId); // 새로 생긴 이미지도 글의 라인을 따른다
         return null;
       } catch {
         return "서버에 연결하지 못했습니다.";
@@ -338,7 +358,7 @@ export default function Studio() {
         targets.forEach((t) => setBusyKey(copyBusyKey(t), false));
       }
     },
-    [patchImages, settings.brand, tenant],
+    [applyLine, patchImages, settings.brand, tenant],
   );
 
   const illustrate = useCallback(
@@ -394,6 +414,7 @@ export default function Studio() {
     },
     illustrate: (id) => illustrate(doc.id, id),
     update: (id, patch) => patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, ...patch, updatedAt: Date.now() } : x))),
+    setLine: (deck, pin) => applyLine(doc.id, deck, pin),
     remove: (id) => {
       patchImages(doc.id, (imgs) => imgs.filter((x) => x.id !== id));
       idbDel(illustrationKey(id));
@@ -567,6 +588,7 @@ export default function Studio() {
         const err = imageTags
           ? await placeImages(doc, imageTags)
           : await requestCopy(doc.id, allTargets(doc.draft), doc.draft, { topic: doc.topic, contentType: doc.contentType }, true);
+        if (!err) await applyLine(doc.id, null); // 글에 맞는 템플릿 라인을 자동으로 고른다
         setStages((s) => ({ ...s, images: err ? "error" : "done" }));
         if (err) notify(`글은 저장되었습니다. 이미지는 편집 화면에서 다시 만들어 주세요. (${err})`);
       }

@@ -280,7 +280,7 @@ function Curricula({ data, levels, busy, run, remove }: Common) {
       </div>
 
       <div className="mt-3 rounded-xl border border-line bg-bg2 p-3">
-        <p className="text-[13px] font-semibold">국가 교육과정 성취기준 (공식 원문)</p>
+        <p className="text-[14px] font-semibold">국가 교육과정 성취기준 (공식 원문)</p>
         {std?.source && (
           <p className="text-xs text-sub">
             {std.source.notice} ·{" "}
@@ -298,7 +298,7 @@ function Curricula({ data, levels, busy, run, remove }: Common) {
           <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
             {std.standards.map((s) => (
               <li key={s.id}>
-                <label className="flex items-start gap-2 text-[13px] leading-5">
+                <label className="flex items-start gap-2 text-[14px] leading-5">
                   <input
                     type="checkbox"
                     className="mt-1"

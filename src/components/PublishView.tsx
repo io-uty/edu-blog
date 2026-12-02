@@ -86,7 +86,7 @@ function Step({
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-semibold">{title}</p>
-        {desc && <p className="mt-0.5 text-[13px] leading-5 text-sub">{desc}</p>}
+        {desc && <p className="mt-0.5 text-[14px] leading-5 text-sub">{desc}</p>}
         {children && <div className="mt-2.5 space-y-2">{children}</div>}
       </div>
     </li>
@@ -303,7 +303,7 @@ export default function PublishView({
           </button>
         }
       />
-      <StepBar current={2} />
+      <StepBar current={2} next="오른쪽 버튼으로 네이버 글쓰기에 보내고 발행하세요. 이 화면으로 돌아오면 완료 표시를 도와드려요." />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <div className="min-w-0 flex-1 lg:overflow-y-auto">
           <div className="mx-auto max-w-[760px] px-5 py-8 md:px-10">
@@ -321,14 +321,14 @@ export default function PublishView({
                 {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 {sending ? "이미지 준비 중…" : "네이버로 한 번에 보내기"}
               </button>
-              <p className="mt-2 text-[12px] leading-5 text-sub">
+              <p className="mt-2 text-[14px] leading-5 text-sub">
                 화면 오른쪽에 네이버 글쓰기 창이 열리고 제목/본문/이미지가 자동으로 들어갑니다. 발행은 직접 눌러 주세요. 안 되면 아래 “직접 옮기려면”을 펼쳐 주세요.
               </p>
             </div>
           ) : (
             installable &&
             (hideInstall ? (
-              <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 text-[13px] text-sub">
+              <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 text-[14px] text-sub">
                 <span>확장을 추가하면 한 번에 보낼 수 있어요</span>
                 <a className="shrink-0 font-semibold text-brand-dark hover:underline" href={EXTENSION_URL} target="_blank" rel="noreferrer" onClick={() => track("extension_install_clicked", "link")}>
                   추가하기
@@ -338,7 +338,7 @@ export default function PublishView({
               <div className="border-b border-line px-5 py-4">
                 <div className="rounded-xl border border-[#f6d9c2] bg-brand-soft p-4">
                   <p className="text-[15px] font-semibold">복사/붙여넣기 없이 한 번에</p>
-                  <p className="mt-1 text-[13px] leading-5 text-[#6b4a35]">
+                  <p className="mt-1 text-[14px] leading-5 text-[#6b4a35]">
                     뚝딱 확장 프로그램을 추가하면 버튼 하나로 제목/본문/이미지가 네이버 글쓰기에 바로 들어갑니다.
                   </p>
                   <a
@@ -350,7 +350,7 @@ export default function PublishView({
                   >
                     <Puzzle size={15} /> Chrome에 추가
                   </a>
-                  <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-[#6b4a35]">
+                  <div className="mt-2 flex items-center justify-between gap-3 text-[14px] text-[#6b4a35]">
                     <span>무료 / 추가하고 이 탭으로 돌아오면 바로 켜집니다</span>
                     <button
                       className="shrink-0 underline underline-offset-2 hover:text-ink"
@@ -448,7 +448,7 @@ export default function PublishView({
                 title="해시태그 확인"
                 desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
               >
-                <p className="text-[13px] leading-6">{tags}</p>
+                <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
                   <Copy size={14} /> 태그 복사
                 </button>
@@ -466,7 +466,7 @@ export default function PublishView({
               >
                 {published ? (
                   <>
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[14px]">
                       <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소
@@ -489,7 +489,7 @@ export default function PublishView({
             <>
             <div className="border-b border-line px-5 py-4">
               <p className="text-[15px] font-semibold">이 순서대로 옮기세요</p>
-              <p className="mt-0.5 text-[13px] text-sub">버튼을 누른 단계에는 완료 표시가 붙습니다.</p>
+              <p className="mt-0.5 text-[14px] text-sub">버튼을 누른 단계에는 완료 표시가 붙습니다.</p>
             </div>
             <ol>
               <Step n={1} done={!!done.open} title="네이버 글쓰기 화면 열기" desc="새 탭에서 네이버 블로그 글쓰기가 열립니다. 로그인이 필요할 수 있어요.">
@@ -565,7 +565,7 @@ export default function PublishView({
                 title="해시태그 확인"
                 desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
               >
-                <p className="text-[13px] leading-6">{tags}</p>
+                <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
                   <Copy size={14} /> 태그 복사
                 </button>
@@ -583,7 +583,7 @@ export default function PublishView({
               >
                 {published ? (
                   <>
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[14px]">
                       <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소

@@ -20,6 +20,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
   const [f, setF] = useState({ level: "", grade: "", schoolId: "", type: "", goal: "" });
   const [res, setRes] = useState<Res | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false); // 처음엔 4개만: 목록이 길면 입력창이 화면 밖으로 밀린다
   const viewed = useRef(false);
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
   }, [f]);
 
   if (error) return null; // 추천을 못 불러와도 직접 입력은 그대로 쓸 수 있다
-  const sel = "rounded-lg border border-line bg-white px-2 py-1.5 text-[13px] outline-none";
+  const sel = "rounded-lg border border-line bg-white px-2 py-1.5 text-[14px] outline-none";
   const grades = f.level ? GRADES[f.level as SchoolLevel] : [];
 
   return (
@@ -83,15 +84,15 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
       {!res ? (
         <Loader2 size={18} className="mx-auto my-6 animate-spin text-sub" />
       ) : res.items.length === 0 ? (
-        <p className="rounded-xl bg-white/80 px-4 py-3 text-[13px] text-sub ring-1 ring-line">조건에 맞는 추천 주제가 없습니다. 조건을 바꾸거나 아래에 직접 입력해 주세요.</p>
+        <p className="rounded-xl bg-white/80 px-4 py-3 text-[14px] text-sub ring-1 ring-line">조건에 맞는 추천 주제가 없습니다. 조건을 바꾸거나 아래에 직접 입력해 주세요.</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {res.items.map((r) => {
+          {res.items.filter((r, i) => more || i < 4 || r.key === pickedKey).map((r) => {
             const ev = EVIDENCE[r.evidence];
             const picked = pickedKey === r.key;
             return (
-              <li key={r.key} className={`rounded-xl bg-white/90 p-3 text-[13px] ring-1 ${picked ? "ring-2 ring-brand" : "ring-line"}`}>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <li key={r.key} className={`rounded-xl bg-white/90 p-4 text-[15px] ring-1 ${picked ? "ring-2 ring-brand" : "ring-line"}`}>
+                <div className="flex flex-wrap items-center gap-1.5 text-[14px]">
                   <span className="rounded-full bg-bg2 px-2 py-0.5 text-ink">{r.contentType}</span>
                   <span className="rounded-full bg-bg2 px-2 py-0.5 text-sub">
                     {r.level === "both" ? "" : LEVEL[r.level]}
@@ -100,13 +101,13 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
                   <span className={`rounded-full px-2 py-0.5 ${ev.cls}`}>{ev.label}</span>
                   <span className="ml-auto text-sub">발행 {r.publishOn === res.today ? "오늘" : md(r.publishOn)}</span>
                 </div>
-                <p className="mt-1.5 text-[14px] font-semibold leading-5">{r.title}</p>
+                <p className="mt-2 text-[16px] font-semibold leading-6">{r.title}</p>
                 <ul className="mt-1 space-y-0.5 text-xs text-sub">
                   {r.reasons.slice(0, 2).map((x) => <li key={x}>· {x}</li>)}
                   {r.needsInput.length > 0 && <li className="text-[#8a6100]">· 입력 필요: {r.needsInput.join(", ")} (설정 &gt; 커리큘럼/대상 학교)</li>}
                 </ul>
                 <div className="mt-2 flex items-center gap-2">
-                  <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => (track("recommendation_picked"), onPick(r))}>
+                  <button type="button" className={`btn btn-sm ${picked ? "btn-primary" : ""}`} disabled={busy} onClick={() => (track("recommendation_picked"), onPick(r))}>
                     {picked ? "선택됨" : "이 주제로 쓰기"}
                   </button>
                 </div>
@@ -114,6 +115,11 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
             );
           })}
         </ul>
+      )}
+      {res && res.items.length > 4 && (
+        <button type="button" className="btn btn-sm mx-auto mt-3 flex" onClick={() => setMore(!more)}>
+          {more ? "추천 주제 접기" : `추천 주제 ${res.items.length - 4}개 더 보기`}
+        </button>
       )}
     </section>
   );
