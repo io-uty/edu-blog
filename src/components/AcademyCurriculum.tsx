@@ -6,9 +6,10 @@ import { Loader2, Trash2 } from "lucide-react";
 import {
   GRADES,
   LEVEL_LABEL,
+  LEVEL_OF_GRADE,
+  SchoolLevel,
   type CurriculumRow,
   type ProgramRow,
-  type SchoolLevel,
   type SchoolOption,
   type StandardOption,
   type TargetRow,
@@ -20,8 +21,8 @@ type Source = { title: string; notice: string; url: string; effectiveFrom: strin
 
 const gradeLabel = (level: SchoolLevel | null | undefined, g: number | null | undefined) => (g ? `${level ? LEVEL_LABEL[level] : ""}${g}` : "전 학년");
 const levelsOf = (t: TenantProfile | null): SchoolLevel[] => {
-  const l = (["elementary", "middle"] as const).filter((x) => t?.grades.includes(x === "elementary" ? "초등" : "중등"));
-  return l.length ? l : ["elementary", "middle"];
+  const l = (t?.grades ?? []).map((g) => LEVEL_OF_GRADE[g]).filter(Boolean);
+  return l.length ? SchoolLevel.options.filter((x) => l.includes(x)) : SchoolLevel.options;
 };
 
 async function send(method: "POST" | "DELETE", body?: unknown, query = "") {
@@ -227,19 +228,20 @@ function Curricula({ data, levels, busy, run, remove }: Common) {
   const [grade, setGrade] = useState(GRADES[levels[0]][0]);
   const [c, setC] = useState(EMPTY_CURRICULUM);
   const [picked, setPicked] = useState<string[]>([]);
-  const [std, setStd] = useState<{ standards: StandardOption[]; source: Source } | null>(null);
+  const [course, setCourse] = useState("");
+  const [std, setStd] = useState<{ standards: StandardOption[]; source: Source; courses: string[]; course: string | null } | null>(null);
 
   useEffect(() => {
     setStd(null);
     setPicked([]);
-    fetch(`/api/curriculum/standards?level=${level}&grade=${grade}`)
+    fetch(`/api/curriculum/standards?level=${level}&grade=${grade}${course ? `&course=${encodeURIComponent(course)}` : ""}`)
       .then((r) => r.json())
-      .then((j) => setStd({ standards: j.standards ?? [], source: j.source ?? null }))
-      .catch(() => setStd({ standards: [], source: null }));
-  }, [level, grade]);
+      .then((j) => setStd({ standards: j.standards ?? [], source: j.source ?? null, courses: j.courses ?? [], course: j.course ?? null }))
+      .catch(() => setStd({ standards: [], source: null, courses: [], course: null }));
+  }, [level, grade, course]);
 
   const add = async () => {
-    const body = { school_level: level, grade, ...c, program_id: c.program_id || null, standard_ids: picked };
+    const body = { school_level: level, grade, course_name: std?.course ?? "", ...c, program_id: c.program_id || null, standard_ids: picked };
     if (await run(() => send("POST", { kind: "curriculum", data: body }), "커리큘럼을 추가했습니다")) {
       setC(EMPTY_CURRICULUM);
       setPicked([]);
@@ -251,16 +253,21 @@ function Curricula({ data, levels, busy, run, remove }: Common) {
   return (
     <div>
       <p className="label">학년별 커리큘럼</p>
-      <p className="mb-2 text-xs text-sub">학년마다 쓰는 교재와 수업 목표를 적고, 관련된 국가 교육과정 성취기준을 연결합니다.</p>
+      <p className="mb-2 text-xs text-sub">학년마다 쓰는 교재와 수업 목표를 적고, 관련된 국가 교육과정 성취기준을 연결합니다. 고등은 과목(고1 공통영어, 고2·3 선택과목)도 고릅니다.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="flex gap-2">
-          <select className="field" aria-label="학교급" value={level} onChange={(e) => (setLevel(e.target.value as SchoolLevel), setGrade(GRADES[e.target.value as SchoolLevel][0]))}>
+          <select className="field" aria-label="학교급" value={level} onChange={(e) => (setLevel(e.target.value as SchoolLevel), setGrade(GRADES[e.target.value as SchoolLevel][0]), setCourse(""))}>
             {levels.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
           </select>
-          <select className="field" aria-label="학년" value={grade} onChange={(e) => setGrade(Number(e.target.value))}>
+          <select className="field" aria-label="학년" value={grade} onChange={(e) => (setGrade(Number(e.target.value)), setCourse(""))}>
             {GRADES[level].map((g) => <option key={g} value={g}>{`${g}학년`}</option>)}
           </select>
         </div>
+        {level === "high" && (
+          <select className="field" aria-label="과목" value={std?.course ?? course} onChange={(e) => setCourse(e.target.value)}>
+            {(std?.courses ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
         <select className="field" aria-label="연결할 프로그램" value={c.program_id} onChange={(e) => setC({ ...c, program_id: e.target.value })}>
           <option value="">프로그램 연결 안 함</option>
           {data.programs.map((p) => <option key={p.id} value={p.id}>{p.program_name}</option>)}
@@ -315,7 +322,9 @@ function Curricula({ data, levels, busy, run, remove }: Common) {
         <ul className="mt-2 rounded-xl bg-white px-3 ring-1 ring-line">
           {data.curricula.map((x) => (
             <Row key={x.id} onDelete={() => remove("curriculum", x.id)}>
-              <span className="font-medium">{gradeLabel(x.school_level, x.grade)}학년</span>
+              <span className="font-medium">
+                {gradeLabel(x.school_level, x.grade)}학년{x.course_name ? ` ${x.course_name}` : ""}
+              </span>
               <span className="text-sub">
                 {x.textbook ? ` / ${x.textbook}` : ""}
                 {x.publisher ? ` (${x.publisher})` : ""}

@@ -67,9 +67,9 @@ def squash(s):
     return re.sub(r"\s+", "", s)
 
 
-def build(hwp, pdf, out):
+def read_pdf(pdf):
+    """쪽별 글자(띄어쓰기 제거, 쪽 번호 찾기용)와 [별표 4] ● 위치로 읽은 학교급 목록"""
     import pdfplumber
-    paras = [p.rstrip() for p in hwp_paragraphs(hwp)]
     with pdfplumber.open(pdf) as doc:
         pages = [(p.extract_text() or "") for p in doc.pages]
         squashed = [squash(t) for t in pages]
@@ -84,6 +84,12 @@ def build(hwp, pdf, out):
             marks = (c for c in chars if c["text"] == "●" and c["x0"] > cols[0][0] - 25)
             for c in sorted(marks, key=lambda c: (c["top"], c["x0"])):
                 dots.append(min(cols, key=lambda col: abs(col[0] - c["x0"]))[1])
+    return squashed, dots
+
+
+def build(hwp, pdf, out):
+    paras = [p.rstrip() for p in hwp_paragraphs(hwp)]
+    squashed, dots = read_pdf(pdf)
 
     def page_of(text, after=0):
         key = squash(text)[:40]
@@ -137,38 +143,7 @@ def build(hwp, pdf, out):
         elif re.match(r"^\([가-힣]\)\s", t):
             common.append({"domain": None, "kind": kind, "content": t})
 
-    # ── [별표 3] 기본 어휘 ──
-    v0 = paras.index("기본 어휘 목록")
-    v1 = next(i for i in range(v0, len(paras)) if paras[i].startswith("[별표 4]"))
-    entries = []
-    for p in paras[v0 + 1:v1]:
-        t = p.strip()
-        if not t or re.fullmatch(r"[A-Z]", t):
-            continue
-        # 파생형 괄호가 다음 문단으로 넘어간 경우("consume** (consumer," + "consumption)") 앞 항목에 붙인다
-        if entries and (entries[-1].count("(") > entries[-1].count(")") or t.startswith("(")):
-            entries[-1] += " " + t
-        else:
-            entries.append(t)
-    vocab = []
-    for t in entries:
-        m = re.fullmatch(r"(.+?)(\*{1,2})?\s*(\((.+)\))?", t)
-        word = re.sub(r"\s+", " ", m.group(1).replace("*", "")).strip()  # 'advertize** / advertise**' → 'advertize / advertise'
-        vocab.append({"word": word, "stars": len(m.group(2) or ""), "derived": m.group(4)})
-
-    # ── [별표 4] 언어 형식: 문장은 HWP, 학교급은 PDF 의 ● 위치(같은 순서) ──
-    forms, category, prev = [], None, None
-    lines = [p.strip() for p in paras[v1 + 1:] if p.strip()]
-    for k, t in enumerate(lines):
-        if re.fullmatch(r"\d+\.", t):
-            category = lines[k + 1]
-            continue
-        if t == "●":
-            forms.append({"category": category, "sentence": prev})
-        prev = t
-    assert len(forms) == len(dots), f"언어 형식 문장 {len(forms)}개 ≠ PDF ● {len(dots)}개"
-    for f, lv in zip(forms, dots):
-        f["level"] = {"초": "elementary", "중": "middle", "고": "high"}[lv]
+    vocab, forms = appendix(paras, dots)
 
     hwp_text = "\n".join(paras)
     for key, phrase in WORD_COUNTS.items():
@@ -212,6 +187,42 @@ def build(hwp, pdf, out):
     }, ensure_ascii=False))
 
 
+def appendix(paras, dots):
+    """[별표 3] 기본 어휘와 [별표 4] 언어 형식(문장은 HWP, 학교급은 PDF 의 ● 위치)."""
+    # ── [별표 3] 기본 어휘 ──
+    v0 = paras.index("기본 어휘 목록")
+    v1 = next(i for i in range(v0, len(paras)) if paras[i].startswith("[별표 4]"))
+    entries = []
+    for p in paras[v0 + 1:v1]:
+        t = p.strip()
+        if not t or re.fullmatch(r"[A-Z]", t):
+            continue
+        # 파생형 괄호가 다음 문단으로 넘어간 경우("consume** (consumer," + "consumption)") 앞 항목에 붙인다
+        if entries and (entries[-1].count("(") > entries[-1].count(")") or t.startswith("(")):
+            entries[-1] += " " + t
+        else:
+            entries.append(t)
+    vocab = []
+    for t in entries:
+        m = re.fullmatch(r"(.+?)(\*{1,2})?\s*(\((.+)\))?", t)
+        word = re.sub(r"\s+", " ", m.group(1).replace("*", "")).strip()  # 'advertize** / advertise**' → 'advertize / advertise'
+        vocab.append({"word": word, "stars": len(m.group(2) or ""), "derived": m.group(4)})
+
+    # ── [별표 4] 언어 형식: 문장은 HWP, 학교급은 PDF 의 ● 위치(같은 순서) ──
+    forms, category, prev = [], None, None
+    lines = [p.strip() for p in paras[v1 + 1:] if p.strip()]
+    for k, t in enumerate(lines):
+        if re.fullmatch(r"\d+\.", t):
+            category = lines[k + 1]
+            continue
+        if t == "●":
+            forms.append({"category": category, "sentence": prev})
+        prev = t
+    assert len(forms) == len(dots), f"언어 형식 문장 {len(forms)}개 ≠ PDF ● {len(dots)}개"
+    for f, lv in zip(forms, dots):
+        f["level"] = {"초": "elementary", "중": "middle", "고": "high"}[lv]
+    return vocab, forms
+
 def q(v):
     if v is None:
         return "null"
@@ -253,6 +264,155 @@ def sql(path):
     print("\n".join(o))
 
 
+# ── 고등학교(선택 중심 교육과정) ──
+# 성취기준 코드 머리 → 과목명. 공통·기본은 고1(2025-03-01), 선택과목은 학교마다 2·3학년에 편성(고2 2026, 고3 2027).
+COURSES = {
+    "10공영1": "공통영어1", "10공영2": "공통영어2", "10기영1": "기본영어1", "10기영2": "기본영어2",
+    "12영Ⅰ": "영어Ⅰ", "12영Ⅱ": "영어Ⅱ", "12영독": "영어 독해와 작문",
+    "12직영": "직무 영어", "12영발": "영어 발표와 토론", "12심영": "심화 영어", "12영문": "영미 문학 읽기", "12심독": "심화 영어 독해와 작문",
+    "12실영": "실생활 영어 회화", "12미영": "미디어 영어", "12세영": "세계 문화와 영어",
+}
+HIGH_CODE = re.compile(r"^\[((" + "|".join(COURSES) + r")[0-9Ⅰ-Ⅻ\-]+)\]\s*(.+)$")
+# [별표 3] 과목별 학습 어휘 수(원문 문구로 확인한다)
+HIGH_WORDS = {
+    "공통영어1": "공통영어 1, 2 1,800단어 이내", "공통영어2": "공통영어 1, 2 1,800단어 이내",
+    "기본영어1": "기본영어 1, 2 1,600단어 이내", "기본영어2": "기본영어 1, 2 1,600단어 이내",
+    "영어Ⅰ": "영어Ⅰ 2,000단어 이내", "영어Ⅱ": "영어Ⅱ 2,500단어 이내", "영어 독해와 작문": "영어 독해와 작문 2,200단어 이내",
+    "직무 영어": "직무 영어 2,000단어 이내", "영어 발표와 토론": "영어 발표와 토론 2,500단어 이내", "심화 영어": "심화 영어 2,800단어 이내",
+    "영미 문학 읽기": "영미 문학 읽기 3,000단어 이내", "심화 영어 독해와 작문": "심화 영어 독해와 작문 3,500단어 이내",
+    "실생활 영어 회화": "실생활 영어 회화 1,500단어 이내", "미디어 영어": "미디어 영어 2,000단어 이내", "세계 문화와 영어": "세계 문화와 영어 2,200단어 이내",
+}
+
+
+def build_high(hwp, pdf, out):
+    paras = [p.rstrip() for p in hwp_paragraphs(hwp)]
+    squashed, dots = read_pdf(pdf)
+
+    def page_of(text):
+        key = squash(text)[:40]
+        return next((i + 1 for i, s in enumerate(squashed) if key in s), None)
+
+    start = next(i for i, p in enumerate(paras) if p.strip() == "선택 중심 교육과정")
+    end = next(i for i in range(start, len(paras)) if paras[i].startswith("[별표 1]"))
+    courses = {name: {"standards": [], "guides": []} for name in COURSES.values()}
+    by_code, mode, domain, kind, section, last = {}, None, "전체", None, set(), None
+    for p in paras[start:end]:
+        t = p.strip().lstrip("•").strip()
+        if not t:
+            continue
+        if t == "나. 성취기준":
+            mode, domain = "standard", "전체"
+            continue
+        if t.startswith("3. 교수⋅학습 및 평가"):
+            mode, kind = "teach", None
+            continue
+        if mode == "teach":
+            if t.startswith("가. 교수"):
+                kind = "teaching"
+            elif t.startswith("나. 평가"):
+                kind = "evaluation"
+            elif re.match(r"^\([가-힣]\)\s", t) and kind:
+                for c in section:  # 이 지침 앞에 나온 과목(공통영어1·2처럼 함께 묶인 과목)에 모두 붙인다
+                    courses[c]["guides"].append({"domain": None, "kind": kind, "content": t})
+            elif t.startswith("[") and t.endswith("]") or t.startswith("1. 성격") or t.startswith("가. 내용 체계"):
+                mode, section = None, set()  # 다음 과목 설명이 시작됨
+            continue
+        if mode not in ("standard", "commentary", "consideration"):
+            continue
+        # 다음 과목 설명이 시작되면 성취기준 구간을 끝낸다
+        if t in ("가. 내용 체계", "핵심 아이디어") or t.startswith("1. 성격") or re.fullmatch(r"\[[가-힣 ]+[0-9Ⅰ-Ⅻ ]*\]", t):
+            mode, section = None, set()
+            continue
+        m = re.match(r"^\((\d+)\)\s*(.+)$", t)
+        if m and mode != "commentary" and len(t) < 30:
+            domain, mode = m.group(2).strip(), "standard"
+            continue
+        if t == "(가) 성취기준 해설":
+            mode = "commentary"
+            continue
+        if t.startswith("(나) 성취기준 적용 시 고려"):
+            mode = "consideration"
+            continue
+        c = HIGH_CODE.match(t)
+        if mode == "standard":
+            assert c, f"성취기준 형식이 아닌 줄: {t[:60]}"
+            course = COURSES[c.group(2)]
+            std = {"code": f"[{c.group(1)}]", "domain": domain, "text": c.group(3).strip(), "commentary": None, "page": page_of(c.group(3))}
+            courses[course]["standards"].append(std)
+            by_code[std["code"]] = std
+            section.add(course)
+            last = course
+        elif mode == "commentary":
+            if c:
+                std = by_code[f"[{c.group(1)}]"]
+                std["commentary"] = c.group(3).strip()
+            else:
+                std["commentary"] += "\n" + t
+        else:
+            courses[last]["guides"].append({"domain": domain, "kind": "consideration", "content": t})
+    for s in courses.values():
+        for g in s["guides"]:
+            g["page"] = page_of(g["content"])
+
+    vocab, forms = appendix(paras, dots)
+    text = squash("\n".join(paras))
+    for phrase in HIGH_WORDS.values():
+        assert squash(phrase) in text, f"학습 어휘 수 문구 없음: {phrase}"
+    subjects = []
+    for name, s in courses.items():
+        common = name.startswith(("공통", "기본"))
+        subjects.append({
+            "school_level": "high", "course_name": name, "subject_name": "영어",
+            "grade_from": 1 if common else 2, "grade_to": 1 if common else 3,
+            "grades": [{"grade": 1, "effective_from": "2025-03-01"}] if common else [{"grade": 2, "effective_from": "2026-03-01"}, {"grade": 3, "effective_from": "2027-03-01"}],
+            "domains": list(dict.fromkeys(x["domain"] for x in s["standards"])),
+            "standards": s["standards"], "guides": s["guides"], "word_count": HIGH_WORDS[name],
+            # 공통영어1 에만: 중·고 공통과목 권장(**) 어휘, 그 외 과목 권장(별표 없음) 어휘, 고등 학습 시작 언어 형식
+            "vocabulary": [v for v in vocab if v["stars"] in (0, 2)] if name == "공통영어1" else [],
+            "language_forms": [f for f in forms if f["level"] == "high"] if name == "공통영어1" else [],
+        })
+    json.dump({"version_code": "KR-2022", "data_version": 1, "subject_source": {"title": "[별책 14] 영어과 교육과정", "pdf_url": PDF_URL, "rollout_url": ROLLOUT_URL}, "subjects": subjects}, open(out, "w"), ensure_ascii=False, indent=1)
+    print(json.dumps({
+        "courses": {s["course_name"]: len(s["standards"]) for s in subjects},
+        "standards": sum(len(s["standards"]) for s in subjects),
+        "commentaries": sum(1 for s in subjects for x in s["standards"] if x["commentary"]),
+        "guides": {k: sum(1 for s in subjects for g in s["guides"] if g["kind"] == k) for k in ("consideration", "teaching", "evaluation")},
+        "domains": {s["course_name"]: s["domains"] for s in subjects},
+        "missing_pages": sum(1 for s in subjects for x in s["standards"] if not x["page"]),
+    }, ensure_ascii=False))
+
+
+def sql_high(path):
+    d = json.load(open(path))
+    src = d["subject_source"]
+    o = ["-- 생성: scripts/curriculum/english_2022.py sql-high (손으로 고치지 말 것). 기존 버전에 고등 과목을 더한다. 이미 있는 과목은 건너뛴다.",
+         "do $seed$", "declare ver uuid; sub uuid; un uuid;", "begin",
+         f"  select id into ver from curriculum_versions where code = {q(d['version_code'])} and data_version = {d['data_version']};",
+         "  if ver is null then raise exception '교육과정 버전이 없습니다. 먼저 kr2022_english.sql 을 적재하세요.'; end if;"]
+    for s in d["subjects"]:
+        o.append(f"  if not exists (select 1 from curriculum_subjects where curriculum_version_id = ver and school_level = 'high' and course_name = {q(s['course_name'])}) then")
+        o.append("  insert into curriculum_subjects (curriculum_version_id, school_level, grade_from, grade_to, subject_name, course_name, source_url, source_title)")
+        o.append(f"    values (ver, 'high', {s['grade_from']}, {s['grade_to']}, {q(s['subject_name'])}, {q(s['course_name'])}, {q(src['pdf_url'])}, {q(src['title'])}) returning id into sub;")
+        for g in s["grades"]:
+            o.append(f"  insert into curriculum_subject_grades values (sub, {g['grade']}, {q(g['effective_from'])}, null, {q(src['rollout_url'])});")
+        for n, domain in enumerate(s["domains"]):
+            o.append(f"  insert into curriculum_units (subject_id, domain, unit_name, sort) values (sub, {q(domain)}, {q(domain)}, {n}) returning id into un;")
+            for k, x in enumerate(x for x in s["standards"] if x["domain"] == domain):
+                o.append(f"  insert into achievement_standards (unit_id, standard_code, original_text, official_commentary, source_url, source_page, sort) values (un, {q(x['code'])}, {q(x['text'])}, {q(x['commentary'])}, {q(src['pdf_url'])}, {q(x['page'])}, {k});")
+        for g in s["guides"]:
+            o.append(f"  insert into evaluation_guides (subject_id, domain, kind, content, source_url, source_page) values (sub, {q(g['domain'])}, {q(g['kind'])}, {q(g['content'])}, {q(src['pdf_url'])}, {q(g['page'])});")
+        o.append(f"  insert into learning_elements (subject_id, element_type, element_name, description, source_url) values (sub, 'content', '학습 어휘 수', {q(s['word_count'])}, {q(src['pdf_url'])});")
+        tag = {2: "중학교·고등학교 공통과목 권장 어휘(**)", 0: "그 외 과목 권장 어휘"}
+        rows = [f"(sub, 'vocabulary', {q(w['word'])}, {q(tag[w['stars']] + (' / 파생: ' + w['derived'] if w['derived'] else ''))}, {q(src['pdf_url'])})" for w in s["vocabulary"]]
+        rows += [f"(sub, 'language_form', {q(f['sentence'])}, {q('[별표 4] ' + f['category'])}, {q(src['pdf_url'])})" for f in s["language_forms"]]
+        for k in range(0, len(rows), 200):
+            o.append("  insert into learning_elements (subject_id, element_type, element_name, description, source_url) values")
+            o.append("    " + ",\n    ".join(rows[k:k + 200]) + ";")
+        o.append("  end if;")
+    o += ["end $seed$;"]
+    print("\n".join(o))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
-    build(*sys.argv[2:5]) if cmd == "build" else sql(sys.argv[2])
+    {"build": lambda: build(*sys.argv[2:5]), "sql": lambda: sql(sys.argv[2]), "build-high": lambda: build_high(*sys.argv[2:5]), "sql-high": lambda: sql_high(sys.argv[2])}[cmd]()

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { LEVEL_OF_GRADE, SchoolLevel } from "./academy";
 import { recommend, type Curriculum, type EventType, type ExamInfo, type Level, type Program, type SchoolEvent, type Target, type Topic } from "./recommend";
 import type { TenantSession } from "./supabase/server";
 import { examLabel } from "./examStore";
@@ -7,7 +8,7 @@ import { displayName, type TenantProfile } from "./tenant";
 import { loadTenant } from "./tenantDb";
 
 export const RecommendFilters = z.object({
-  level: z.enum(["elementary", "middle"]).optional(),
+  level: SchoolLevel.optional(),
   grade: z.coerce.number().int().min(1).max(6).optional(),
   schoolId: z.string().uuid().optional(),
   type: z.string().max(30).optional(),
@@ -32,7 +33,7 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
       .eq("subject", "영어")
       .eq("is_active", true),
     db.from("academy_school_targets").select("target_grade, schools(id, name, school_type)").eq("tenant_id", tenantId),
-    db.from("academy_curricula").select("id, school_level, grade, textbook, academy_programs(program_name), academy_curriculum_standards(standard_id)").eq("tenant_id", tenantId),
+    db.from("academy_curricula").select("id, school_level, grade, course_name, textbook, academy_programs(program_name), academy_curriculum_standards(standard_id)").eq("tenant_id", tenantId),
     db.from("academy_programs").select("id, program_name, school_level, grade_from, grade_to").eq("tenant_id", tenantId).eq("is_active", true),
   ]);
   const err = [topics, targets, curricula, programs].find((r) => r.error)?.error;
@@ -40,7 +41,7 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
 
   const tg: Target[] = (targets.data ?? []).flatMap((t) => {
     const sc = t.schools as unknown as { id: string; name: string; school_type: string } | null;
-    return sc && sc.school_type !== "high" ? [{ school: { id: sc.id, name: sc.name, type: sc.school_type as Level }, grade: t.target_grade }] : [];
+    return sc ? [{ school: { id: sc.id, name: sc.name, type: sc.school_type as Level }, grade: t.target_grade }] : [];
   });
   // 대상 학교의 최근 3주~앞으로 46일 일정만 읽는다(시험 직후·직전 주제용)
   let events: SchoolEvent[] = [];
@@ -94,14 +95,16 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
     id: c.id,
     level: c.school_level as Level,
     grade: c.grade,
+    course: c.course_name,
     textbook: c.textbook,
     programName: (c.academy_programs as unknown as { program_name: string } | null)?.program_name ?? null,
     standardIds: (c.academy_curriculum_standards as { standard_id: string }[]).map((x) => x.standard_id),
   }));
   const ps: Program[] = (programs.data ?? []).map((p) => ({ id: p.id, name: p.program_name, level: p.school_level as Level | null, gradeFrom: p.grade_from, gradeTo: p.grade_to }));
-  const levels = (["elementary", "middle"] as const).filter((l) => tenant.grades.includes(l === "elementary" ? "초등" : "중등"));
+  const picked = tenant.grades.map((g) => LEVEL_OF_GRADE[g]).filter(Boolean);
+  const levels = SchoolLevel.options.filter((l) => !picked.length || picked.includes(l));
 
-  const items = recommend(ts, { today, academyName: displayName(tenant), levels: levels.length ? [...levels] : ["elementary", "middle"], targets: tg, events, curricula: cs, programs: ps, exams }, f);
+  const items = recommend(ts, { today, academyName: displayName(tenant), levels, targets: tg, events, curricula: cs, programs: ps, exams }, f);
   return { today, tenant, items, targets: tg, hasAcademyData: { targets: tg.length > 0, curricula: cs.length > 0, programs: ps.length > 0 } };
 }
 

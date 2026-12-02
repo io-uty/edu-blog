@@ -3,6 +3,7 @@
 // 작성 화면 상단: 학원 상황(대상 학교 학사일정·커리큘럼·시즌)에 맞춘 추천 주제. 근거는 DB 값만 보여 준다.
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { GRADES, LEVEL_LABEL, SchoolLevel } from "@/lib/academy";
 import { CONTENT_TYPE_LABEL, MARKETING_GOALS, type Evidence, type Recommendation } from "@/lib/recommend";
 
 type Res = { today: string; items: Recommendation[]; total: number; schools: { id: string; name: string; type: string }[]; hasAcademyData: { targets: boolean; curricula: boolean; programs: boolean } };
@@ -11,7 +12,7 @@ const EVIDENCE: Record<Evidence, { label: string; cls: string }> = {
   PARTIAL: { label: "일부 정보 필요", cls: "bg-[#fff4d6] text-[#8a6100]" },
   UNVERIFIED: { label: "근거 부족", cls: "bg-bg2 text-sub" },
 };
-const LEVEL = { elementary: "초", middle: "중" } as const;
+const LEVEL = { elementary: "초", middle: "중", high: "고" } as const;
 const track = (type: string) => fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }).catch(() => undefined);
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 
@@ -46,7 +47,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
 
   if (error) return null; // 추천을 못 불러와도 직접 입력은 그대로 쓸 수 있다
   const sel = "rounded-lg border border-line bg-white px-2 py-1.5 text-[13px] outline-none";
-  const grades = f.level === "elementary" ? [3, 4, 5, 6] : f.level === "middle" ? [1, 2, 3] : [];
+  const grades = f.level ? GRADES[f.level as SchoolLevel] : [];
 
   return (
     <section className="w-full" aria-label="추천 주제">
@@ -54,8 +55,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
         <p className="mr-1 text-[14px] font-semibold">이번 주 추천 주제</p>
         <select className={sel} aria-label="학교급" value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, grade: "" })}>
           <option value="">학교급 전체</option>
-          <option value="elementary">초등</option>
-          <option value="middle">중등</option>
+          {SchoolLevel.options.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
         </select>
         <select className={sel} aria-label="학년" value={f.grade} disabled={!f.level} onChange={(e) => setF({ ...f, grade: e.target.value })}>
           <option value="">학년 전체</option>

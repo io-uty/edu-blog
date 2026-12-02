@@ -4,6 +4,7 @@ import "server-only";
 import { z } from "zod";
 import { IMAGE_TAGS } from "./assetTags";
 import { examFacts, type ExamResultRow } from "./examAnalysis";
+import { LEVEL_LABEL } from "./academy";
 import { JSON_ONLY } from "./prompt/common";
 import type { Level, Recommendation } from "./recommend";
 import { AnalysisSchema, DraftSchema, PlanSchema, type Analysis } from "./schemas";
@@ -11,6 +12,7 @@ import type { TenantSession } from "./supabase/server";
 
 const CURRICULUM_SOURCE = "교육부 고시 제2022-33호 [별책 14] 영어과 교육과정(국가교육위원회 고시 제2024-3호 일부개정 포함)";
 const NEIS_SOURCE = "NEIS 학사일정(교육정보 개방 포털)";
+const SCHOOL_NAME: Record<Level, string> = { elementary: "초등학교", middle: "중학교", high: "고등학교" };
 
 export interface Fact { fact: string; source: string; ref: string }
 export interface Evidence {
@@ -46,11 +48,21 @@ export async function collectEvidence(db: TenantSession["db"], r: Recommendation
   const want = `${r.title} ${r.structure.join(" ")}`;
   const { data: subs, error } = await db
     .from("curriculum_subjects")
-    .select("id, school_level, grade_from, grade_to, curriculum_versions!inner(status), curriculum_subject_grades(grade, effective_from)")
+    .select("id, school_level, course_name, grade_from, grade_to, curriculum_versions!inner(status), curriculum_subject_grades(grade, effective_from)")
     .eq("subject_name", "영어")
     .eq("curriculum_versions.status", "active");
   if (error) throw error;
-  const mine = (subs ?? []).filter((s) => s.school_level === level && r.grades.some((g) => g >= s.grade_from && g <= s.grade_to));
+  let mine = (subs ?? []).filter((s) => s.school_level === level && r.grades.some((g) => g >= s.grade_from && g <= s.grade_to));
+  if (level === "high") {
+    // 고등은 한 학년에 과목이 여러 개 → 주제 성취기준이 속한 과목과 학원 커리큘럼 과목만 쓴다(전 과목 자료를 섞지 않는다)
+    const { data: own, error: e2 } = r.standards.length
+      ? await db.from("achievement_standards").select("curriculum_units!inner(subject_id)").in("id", r.standards.map((x) => x.id))
+      : { data: [], error: null };
+    if (e2) throw e2;
+    const subjectIds = new Set((own ?? []).map((x) => (x.curriculum_units as unknown as { subject_id: string }).subject_id));
+    const courses = new Set(r.curricula.map((c) => c.course).filter(Boolean));
+    mine = mine.filter((s) => subjectIds.has(s.id) || courses.has(s.course_name));
+  }
   const subIds = mine.map((s) => s.id);
   if (subIds.length) {
     const [els, guides] = await Promise.all([
@@ -70,19 +82,19 @@ export async function collectEvidence(db: TenantSession["db"], r: Recommendation
       for (const e of els.data ?? []) {
         if (e.element_type !== "language_form" || seen.has(e.description ?? "") || seen.size >= 6) continue;
         seen.add(e.description ?? "");
-        facts.push({ fact: `${(e.description ?? "").replace("[별표 4] ", "")}: ${e.element_name}`, source: `${CURRICULUM_SOURCE} [별표 4] ${level === "middle" ? "중학교" : "초등학교"} 학습 시작 권장 언어 형식`, ref: "별표4" });
+        facts.push({ fact: `${(e.description ?? "").replace("[별표 4] ", "")}: ${e.element_name}`, source: `${CURRICULUM_SOURCE} [별표 4] ${SCHOOL_NAME[level]} 학습 시작 권장 언어 형식`, ref: "별표4" });
       }
     }
     for (const g of guides.data ?? []) facts.push({ fact: g.content, source: `${CURRICULUM_SOURCE} 평가 방법`, ref: "평가" });
     if (/교육과정|2027/.test(want))
       for (const s of mine)
         for (const g of s.curriculum_subject_grades as { grade: number; effective_from: string }[])
-          facts.push({ fact: `${level === "middle" ? "중학교" : "초등학교"} ${g.grade}학년 2022 개정 교육과정 적용: ${g.effective_from}부터`, source: "국가교육위원회 고시 제2024-3호 부칙", ref: "부칙" });
+          facts.push({ fact: `${SCHOOL_NAME[level]} ${g.grade}학년${s.course_name ? ` ${s.course_name}` : ""} 2022 개정 교육과정 적용: ${g.effective_from}부터`, source: "국가교육위원회 고시 제2024-3호 부칙", ref: "부칙" });
   }
 
   const academy: string[] = [];
   for (const c of r.curricula) {
-    academy.push(`${c.grade}학년 커리큘럼${c.textbook ? ` / 교재: ${c.textbook}` : ""}${c.programName ? ` / 프로그램: ${c.programName}` : ""}`);
+    academy.push(`${c.grade}학년${c.course ? ` ${c.course}` : ""} 커리큘럼${c.textbook ? ` / 교재: ${c.textbook}` : ""}${c.programName ? ` / 프로그램: ${c.programName}` : ""}`);
     ids.push({ kind: "academy_curriculum", id: c.id });
   }
   for (const p of r.programs) {
@@ -141,7 +153,7 @@ export function planPrompt(r: Recommendation, e: Evidence, memo?: string) {
 
 주제: ${r.title}
 콘텐츠 유형: ${r.contentType}
-대상: ${r.level === "elementary" ? "초등" : r.level === "middle" ? "중등" : "초·중등"} ${r.grades.length === 1 ? `${r.grades[0]}학년` : `${r.grades[0]}~${r.grades[r.grades.length - 1]}학년`} 학생과 학부모
+대상: ${r.level === "both" ? "초·중·고" : LEVEL_LABEL[r.level]} ${r.grades.length === 1 ? `${r.grades[0]}학년` : `${r.grades[0]}~${r.grades[r.grades.length - 1]}학년`} 학생과 학부모
 마케팅 목적: ${r.marketingGoal}
 학부모 관심사(뚝딱 기획 데이터): ${r.parentConcerns.join(" / ")}
 권장 구성(뚝딱 기획 데이터, 바꿔도 됨): ${r.structure.join(" → ")}

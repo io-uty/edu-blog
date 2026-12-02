@@ -19,6 +19,14 @@ describe("NEIS 학사일정 정리", () => {
     expect(classify("여름방학식", 7)).toBe("vacation_start");
     expect(classify("2학기 개학", 8)).toBe("vacation_end");
     expect(classify("영어듣기평가", 4)).toBe("listening_test");
+    expect(classify("전국연합학력평가(3)", 6)).toBe("mock_exam");
+    expect(classify("대수능모의평가", 9)).toBe("mock_exam");
+    expect(classify("대학수학능력시험", 11)).toBe("csat");
+    expect(classify("수능예비소집", 11)).toBeNull();
+    expect(classify("대학수학능력시험(휴업)", 11)).toBeNull();
+    expect(classify("중간평가안내(1)", 4)).toBeNull();
+    expect(classify("중간평가", 4)).toBe("midterm");
+    expect(classify("학업성취도평가", 10)).toBeNull();
     expect(classify("기초학력진단평가", 3)).toBeNull();
     expect(classify("토요휴업일", 4)).toBeNull();
     expect(classify("자율", 4)).toBeNull();

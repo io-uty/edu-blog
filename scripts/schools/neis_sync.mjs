@@ -1,4 +1,4 @@
-// NEIS 교육정보 개방 포털에서 성동구 초·중학교 기본정보와 학사일정(지필평가·영어듣기평가·방학·개학)을 가져와 schools / school_events 에 넣는다.
+// NEIS 교육정보 개방 포털에서 성동구 초·중·고 기본정보와 학사일정(지필평가·영어듣기평가·학력평가·수능·방학·개학)을 가져와 schools / school_events 에 넣는다.
 // 실행: node --env-file=.env.local scripts/schools/neis_sync.mjs [--year 2026] [--dry-run] [--name 행당]
 //   NEIS_API_KEY 가 없으면 NEIS 가 요청당 5건만 주므로, 학교명(--name)으로 찾은 학교 정보만 넣고 학사일정은 건너뛴다.
 import { createClient } from "@supabase/supabase-js";
@@ -30,13 +30,17 @@ async function neis(service, params) {
   }
 }
 
-const TYPE = { 초등학교: "elementary", 중학교: "middle" };
+const TYPE = { 초등학교: "elementary", 중학교: "middle", 고등학교: "high" };
 const FLAGS = ["ONE", "TW", "THREE", "FR", "FIV", "SIX"].map((p) => `${p}_GRADE_EVENT_YN`);
 
 /** 행사명 → 종류. 시험·방학·개학만 저장하고 나머지는 버린다(null). */
 export function classify(name, month) {
   const n = name.replace(/\s/g, "");
+  // 시험 안내·예비소집·응원·휴업은 시험 자체가 아니다
+  if (/안내|예비소집|응원|봉사|휴업/.test(n)) return null;
   if (/영어듣기/.test(n)) return "listening_test";
+  if (/모의평가|학력평가/.test(n) && !/학업성취도|진단|직업기초/.test(n)) return "mock_exam"; // 교육청 학력평가·평가원 모의평가
+  if (/대학수학능력시험|수능일/.test(n)) return "csat";
   if (/중간|1차지필|1회고사/.test(n) && /고사|지필|평가|시험/.test(n)) return "midterm";
   if (/기말|2차지필|2회고사/.test(n) && /고사|지필|평가|시험/.test(n)) return "final";
   if (/지필(평가|고사)/.test(n)) return [4, 5, 9, 10].includes(month) ? "midterm" : "final"; // 차수 표기가 없으면 시기로 판단
@@ -87,7 +91,7 @@ async function main() {
   if (!KEY && !NAME) throw new Error("NEIS_API_KEY 가 없으면 --name 으로 학교명을 지정해야 합니다(키 없이 5건만 조회됨).");
   const infos = await neis("schoolInfo", { ATPT_OFCDC_SC_CODE: OFFICE, ...(NAME && { SCHUL_NM: NAME }) });
   const schools = infos.filter((r) => TYPE[r.SCHUL_KND_SC_NM] && (r.ORG_RDNMA ?? "").includes(DISTRICT));
-  console.log(`학교 ${schools.length}곳 (${DISTRICT} 초·중)${KEY ? "" : " — 키 없음: 이름 검색 결과만"}`);
+  console.log(`학교 ${schools.length}곳 (${DISTRICT} 초·중·고)${KEY ? "" : " — 키 없음: 이름 검색 결과만"}`);
 
   for (const s of schools) {
     const row = {
@@ -119,7 +123,9 @@ async function main() {
       AA_FROM_YMD: `${YEAR}0301`,
       AA_TO_YMD: `${YEAR + 1}0228`,
     });
-    const events = mergeDays(days, row.school_type === "middle" ? 3 : 6).map((e) => ({
+    // 초·중학교의 '대학수학능력시험'은 수능 날 재량휴업일이라 시험이 아니다 → 수능·학력평가는 고등학교만
+    const isHigh = row.school_type === "high";
+    const events = mergeDays(days, isHigh ? 3 : row.school_type === "middle" ? 3 : 6).filter((e) => isHigh || (e.event_type !== "csat" && e.event_type !== "mock_exam")).map((e) => ({
       ...e,
       school_id: schoolId,
       source_type: "neis",
