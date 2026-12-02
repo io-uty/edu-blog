@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { PageHeader } from "./ui";
+import type { mvpMetrics } from "@/lib/mvpMetrics";
 
 // 운영자 대시보드. 숫자는 모두 /api/admin/stats 가 DB 실데이터로 계산한 값이다.
 
@@ -31,6 +32,7 @@ interface Stats {
   recent: { at: string; type: string; tenant: string; meta: Record<string, unknown> }[];
   totals: { accounts: number; customers: number; admins: number; tenants: number; projects: number; events: number; payments: number; usage: number };
   audit: { created_at: string; admin_email: string | null; action: string; target: string | null; detail: Record<string, unknown> }[];
+  mvp?: ReturnType<typeof mvpMetrics>;
 }
 
 /* ---------- 표시용 ---------- */
@@ -55,6 +57,8 @@ const STATE_STYLE: Record<TenantRow["state"], string> = {
 const n = (v: number) => v.toLocaleString("ko-KR");
 const pct = (v: number) => `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`;
 const won = (v: number) => `${n(v)}원`;
+const pctOrDash = (v: number | null | undefined) => (v == null ? "-" : pct(v));
+const usd = (v: number | null | undefined) => (v == null ? "-" : `$${v.toFixed(3)}`);
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "방금";
@@ -626,6 +630,21 @@ export default function AdminView() {
                   </div>
                 </Card>
               </div>
+
+              {data.mvp && (
+                <Card title="MVP 지표" desc={`${periodLabel} 동안 / 운영자 학원 제외 / 데이터가 없으면 '-'(0%로 표시하지 않음)`}>
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                    <Tile label="추천 주제 선택률" value={pctOrDash(data.mvp.pickRate)} sub={`추천 본 횟수 ${n(data.mvp.recommendViewed)} / 고른 횟수 ${n(data.mvp.recommendPicked)}`} />
+                    <Tile label="기획안 승인률" value={pctOrDash(data.mvp.planApproveRate)} sub={`만든 기획안 ${n(data.mvp.plansCreated)} / 승인 ${n(data.mvp.plansApproved)}`} />
+                    <Tile label="기획안 수정률" value={pctOrDash(data.mvp.planEditRate)} sub="승인한 기획안 중 AI 초안을 고친 비율" />
+                    <Tile label="글 채택률" value={pctOrDash(data.mvp.adoptionRate)} sub={`기획안으로 만든 글 ${n(data.mvp.plannedPosts)} / 발행 완료 ${n(data.mvp.plannedPostsPublished)}`} hint="발행 완료는 사용자가 직접 누른 표시입니다" />
+                    <Tile label="글당 AI 비용(기획안 경로)" value={usd(data.mvp.avgCostPlannedUsd)} sub="기획안 + 본문 호출, 실제 응답 토큰 기준" />
+                    <Tile label="글당 AI 비용(직접 입력)" value={usd(data.mvp.avgCostDirectUsd)} sub="분석·기획 + 본문 + 윤문" />
+                    <Tile label="한 편 제작 시간(중앙값)" value={data.mvp.medianMinutesToPublish == null ? "-" : `${Math.round(data.mvp.medianMinutesToPublish)}분`} sub="기획안 생성 → 발행 완료 표시" />
+                    <Tile label="학원당 주간 제작량" value={data.mvp.weeklyPostsPerTenant == null ? "-" : `${data.mvp.weeklyPostsPerTenant.toFixed(1)}편`} sub={`AI 호출 기록 ${n(data.mvp.aiCallsLogged)}건`} />
+                  </div>
+                </Card>
+              )}
 
               <Card title="일별 추이" desc="가입한 사람 수와 글 생성 건수(실패 환불 반영). 마우스를 올리면 그날 숫자가 보입니다.">
                 <TrendChart data={data.trend} />

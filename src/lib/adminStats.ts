@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "./supabase/server";
+import { mvpMetrics } from "./mvpMetrics";
 
 // 운영자 대시보드 통계. 모든 값은 DB 실데이터로 계산한다(추정·샘플 없음).
 
@@ -36,22 +37,27 @@ export async function buildStats(days: number | null) {
   const since = days ? now - days * DAY : 0;
   const inRange = (iso: string | null | undefined) => !!iso && new Date(iso).getTime() >= since;
 
-  const [allAccounts, admins, tenants, members, projects, usage, subs, payments, events, plans, auditRows] = await Promise.all([
+  const [allAccounts, admins, tenants, members, projects, usage, subs, payments, events, plans, auditRows, contentPlans, aiLogs] = await Promise.all([
     allUsers(db),
     all(db, "platform_admins", "user_id"),
     all(db, "tenants", "id, name, branch_name, academy_type, academy_type_custom, created_at, onboarded_at, subscription_status"),
     all(db, "tenant_members", "tenant_id, user_id, role"),
-    all(db, "projects", "id, tenant_id, title, content_type, status, created_at, updated_at, published_confirmed_at"),
+    all(db, "projects", "id, tenant_id, title, content_type, status, created_at, updated_at, published_confirmed_at, content_plan_id"),
     all(db, "usage_ledger", "tenant_id, usage_type, quantity, created_at"),
     all(db, "subscriptions", "tenant_id, plan_id, status, started_at, expires_at"),
     all(db, "payments", "tenant_id, plan_id, amount, status, mode, created_at, verified_at"),
     all(db, "product_events", "tenant_id, user_id, event_type, occurred_at, metadata"),
     all(db, "plans", "id, name, is_trial, content_limit, image_limit, price"),
     db.from("admin_audit").select("created_at, admin_email, action, target, detail").order("created_at", { ascending: false }).limit(30).then((r) => r.data ?? []),
+    all(db, "content_plans", "id, tenant_id, status, created_at, content_outline"),
+    all(db, "ai_call_logs", "tenant_id, project_id, content_plan_id, estimated_cost_usd, created_at"),
   ]);
   // 운영자 본인 계정은 고객 통계에서 뺀다
   const adminIds = new Set(admins.map((a) => a.user_id));
   const users = allAccounts.filter((u) => !adminIds.has(u.id));
+  // 운영자가 소유한 학원(테스트용)은 MVP 지표에서 뺀다
+  const adminTenantIds = new Set(members.filter((m) => m.role === "owner" && adminIds.has(m.user_id)).map((m) => m.tenant_id));
+  const adminTenant = (id: string | null) => !!id && adminTenantIds.has(id);
 
   const planById = new Map(plans.map((p) => [p.id, p]));
   const typeOf = (t: any) => (t.academy_type === "기타 교육기관" && t.academy_type_custom ? t.academy_type_custom : t.academy_type);
@@ -220,6 +226,17 @@ export async function buildStats(days: number | null) {
     recent,
     totals: { accounts: allAccounts.length, customers: users.length, admins: adminIds.size, tenants: tenants.length, projects: projects.length, events: events.length, payments: payments.length, usage: usage.length },
     audit: auditRows,
+    // 운영자 학원의 기록은 빼고 계산
+    mvp: mvpMetrics(
+      {
+        events: events.filter((e) => !adminTenant(e.tenant_id)),
+        plans: contentPlans.filter((p) => !adminTenant(p.tenant_id)),
+        projects: projects.filter((p) => !adminTenant(p.tenant_id)),
+        aiLogs: aiLogs.filter((l) => !adminTenant(l.tenant_id)),
+      },
+      since,
+      now,
+    ),
   };
 }
 

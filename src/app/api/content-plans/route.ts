@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       recommended_title: out.plan.recommended_title,
       recommended_keywords: [out.analysis.main_keyword, ...out.analysis.sub_keywords],
       // 본문 생성은 이 스냅숏(같은 근거)으로 한다
-      content_outline: { out, evidence, recKey: r.key, topic: r.title, appContentType: r.appContentType, memo: p.data.memo ?? null },
+      content_outline: { out, outOriginal: out, evidence, recKey: r.key, topic: r.title, appContentType: r.appContentType, memo: p.data.memo ?? null },
       evidence_status: r.evidence,
       created_by: s.user.id,
     })
