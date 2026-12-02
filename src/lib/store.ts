@@ -19,6 +19,7 @@ export interface ImageItem {
   illustration: "none" | "ready";
   photoId?: string; // 학원 사진 보관함에서 가져온 사진이면 그 id
   assetId?: string; // 이미지 에셋 라이브러리에서 넣은 그림이면 그 id
+  templateId?: string; // 디자인 에셋 카드뉴스 템플릿(card_templates.id). 없으면 기본 템플릿(clip/folder/bubble)
   assetCandidates?: { id: string; url: string; score: number; hasAlpha: boolean; description: string | null }[]; // 매칭 후보(자동으로 넣지 않은 자리는 사용자가 고른다)
   updatedAt: number;
 }

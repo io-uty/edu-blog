@@ -2,7 +2,7 @@
 
 // 작성 화면 상단: 학원 상황(대상 학교 학사일정·커리큘럼·시즌)에 맞춘 추천 주제. 근거는 DB 값만 보여 준다.
 import { useEffect, useState } from "react";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { CONTENT_TYPE_LABEL, MARKETING_GOALS, type Evidence, type Recommendation } from "@/lib/recommend";
 
 type Res = { today: string; items: Recommendation[]; total: number; schools: { id: string; name: string; type: string }[]; hasAcademyData: { targets: boolean; curricula: boolean; programs: boolean } };
@@ -18,7 +18,6 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
   const [f, setF] = useState({ level: "", grade: "", schoolId: "", type: "", goal: "" });
   const [res, setRes] = useState<Res | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
@@ -77,7 +76,6 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
         <ul className="grid gap-2 sm:grid-cols-2">
           {res.items.map((r) => {
             const ev = EVIDENCE[r.evidence];
-            const expanded = open === r.key;
             const picked = pickedKey === r.key;
             return (
               <li key={r.key} className={`rounded-xl bg-white/90 p-3 text-[13px] ring-1 ${picked ? "ring-2 ring-brand" : "ring-line"}`}>
@@ -99,58 +97,12 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
                   <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onPick(r)}>
                     {picked ? "선택됨" : "이 주제로 쓰기"}
                   </button>
-                  <button type="button" className="btn btn-sm btn-ghost" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : r.key)}>
-                    근거 보기 <ChevronDown size={14} className={expanded ? "rotate-180" : ""} />
-                  </button>
                 </div>
-                {expanded && <Details r={r} />}
               </li>
             );
           })}
         </ul>
       )}
     </section>
-  );
-}
-
-function Details({ r }: { r: Recommendation }) {
-  return (
-    <div className="mt-2 space-y-2 text-xs leading-5">
-      {r.standards.length > 0 && (
-        <div className="rounded-lg border border-line bg-bg2 p-2">
-          <p className="font-semibold">국가 교육과정 성취기준 (공식 원문)</p>
-          {r.standards.map((s) => (
-            <p key={s.id}>
-              <span className="font-medium">{s.code}</span> {s.text}
-            </p>
-          ))}
-        </div>
-      )}
-      {r.exam && (
-        <div className="rounded-lg border border-line bg-white p-2">
-          <p className="font-semibold">학교 학사일정 (NEIS)</p>
-          <p>
-            {r.exam.schoolName} {r.exam.title} · {r.exam.start}
-            {r.exam.end !== r.exam.start ? ` ~ ${r.exam.end}` : ""}
-          </p>
-          <p className="text-sub">시험 범위·출제 경향은 등록된 시험 자료가 없어 글에 쓰지 않습니다.</p>
-        </div>
-      )}
-      {(r.curricula.length > 0 || r.programs.length > 0) && (
-        <div className="rounded-lg border border-line bg-white p-2">
-          <p className="font-semibold">학원 커리큘럼 연결 (학원 입력)</p>
-          {r.curricula.map((c) => <p key={c.id}>{`${c.grade}학년${c.textbook ? ` · ${c.textbook}` : ""}${c.programName ? ` · ${c.programName}` : ""}`}</p>)}
-          {r.programs.map((p) => <p key={p.id}>프로그램: {p.name}</p>)}
-        </div>
-      )}
-      <div className="rounded-lg border border-dashed border-line p-2 text-sub">
-        <p className="font-semibold text-ink">기획 메모 (뚝딱 기획 데이터, 공식 자료 아님)</p>
-        <p>학부모 관심: {r.parentConcerns.join(" / ")}</p>
-        <p>권장 구성: {r.structure.join(" → ")}</p>
-        <p>
-          목적: {r.marketingGoal} · 점수 {r.score} (학교 {r.parts.S} · 커리큘럼 {r.parts.C} · 시즌 {r.parts.T} · 학년 {r.parts.P} · 목적 {r.parts.M})
-        </p>
-      </div>
-    </div>
   );
 }

@@ -102,7 +102,6 @@ const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}
 export const shortSchool = (n: string) => n.replace(/^서울/, "").replace(/초등학교$/, "초").replace(/중학교$/, "중");
 const EXAM_NAME: Partial<Record<EventType, string>> = { midterm: "중간고사", final: "기말고사", listening_test: "영어듣기평가" };
 const examName = (e: SchoolEvent) => `${e.semester ? `${e.semester}학기 ` : ""}${EXAM_NAME[e.type] ?? e.title}`;
-const levelOk = (topic: Topic["school_level"], l: Level) => topic === "both" || topic === l;
 const inRange = (g: number, from: number | null, to: number | null) => (from == null || g >= from) && (to == null || g <= to);
 
 /** 주제의 시기(timing) 기준으로 이 행사가 지금 알릴 만한지, 며칠 남았는지 */

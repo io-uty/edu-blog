@@ -57,7 +57,8 @@ export async function POST(req: Request) {
   if (!MIME[ext] || file.type !== MIME[ext]) return Response.json({ error: "PDF, PNG, JPG 파일만 올릴 수 있습니다." }, { status: 400 });
   if (file.size > 10 * 1024 * 1024) return Response.json({ error: "10MB 이하 파일만 올릴 수 있습니다." }, { status: 400 });
 
-  const { consent: _c, ...m } = meta.data;
+  const m = { ...meta.data, consent: undefined }; // 동의 여부는 저장 컬럼이 아니다(rights_status 로 기록)
+  delete m.consent;
   const retention = new Date();
   retention.setFullYear(retention.getFullYear() + 1);
   const { data, error } = await s.db

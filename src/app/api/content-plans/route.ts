@@ -37,7 +37,8 @@ export async function POST(req: Request) {
       user: planPrompt(r, evidence, p.data.memo),
       schema: PlanOutSchema,
       mock: () => {
-        const { verified_facts: _v, facts_needed: _f, can_write_without_sources: _c, ...analysis } = mockAnalysis(r.title);
+        const a = mockAnalysis(r.title);
+        const analysis = { core_topic: a.core_topic, target_reader: a.target_reader, reader_problem: a.reader_problem, search_intent: a.search_intent, main_keyword: a.main_keyword, sub_keywords: a.sub_keywords, core_message: a.core_message };
         return { analysis, plan: mockPlan(r.title), content_purpose: "[MOCK]", education_points: [{ point: "[MOCK]", ref: "일반" }], exam_data_use: "[MOCK]", academy_link: "[MOCK]" };
       },
       maxTokens: 4000,

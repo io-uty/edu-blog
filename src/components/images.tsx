@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { loadTemplates, type CardTemplate } from "@/lib/templateRender";
 import { ChevronRight, Download, ImagePlus, Loader2, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import { itemsToText, targetKey, textToItems, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
 import type { ImageDesign, ImageLayout } from "@/lib/settings";
@@ -238,6 +239,7 @@ export function ImageLightbox({
                 ))}
               </select>
             </div>
+            <TemplatePicker value={item.templateId} onChange={(templateId) => actions.update(item.id, { templateId })} />
             <div>
               <label className="label">상단 배지</label>
               <input className="field" value={item.copy.eyebrow} onChange={(e) => setCopy({ eyebrow: e.target.value })} />
@@ -347,6 +349,56 @@ export function ImageLightbox({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 디자인 에셋 카드뉴스 템플릿 고르기(미리보기는 템플릿 원래 문구, 적용하면 이 글의 문구로 채워진다) */
+function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<CardTemplate[] | null>(null);
+  useEffect(() => {
+    if (open && !list) loadTemplates().then(setList);
+  }, [open, list]);
+  return (
+    <div>
+      <label className="label">디자인 에셋 템플릿</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-sub">{value ? `사용 중: ${value}` : "기본 템플릿(위 레이아웃)"}</span>
+        <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
+          {open ? "닫기" : "템플릿 고르기"}
+        </button>
+        {value && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(undefined)}>
+            기본으로
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-2 max-h-[320px] overflow-y-auto rounded-lg border border-line p-2">
+          {!list ? (
+            <span className="spinner" />
+          ) : list.length === 0 ? (
+            <p className="text-xs text-sub">템플릿을 불러오지 못했습니다(로그인 상태에서만 쓸 수 있습니다).</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {list.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={`${t.id} · 글자 자리 ${t.text_count}개`}
+                  aria-label={`템플릿 ${t.id} 적용`}
+                  className={`overflow-hidden rounded-md bg-bg2 ring-1 ${value === t.id ? "ring-2 ring-brand" : "ring-line"}`}
+                  onClick={() => onChange(t.id)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={t.preview_url ?? ""} alt="" loading="lazy" className="block aspect-square w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
