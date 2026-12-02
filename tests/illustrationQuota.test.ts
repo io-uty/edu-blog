@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // 학원이 없는 계정이 이미지 API 를 차감 없이 부르지 못하는지 확인한다.
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string }; tenantId: string | null } }));
@@ -12,17 +12,17 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/usage", () => ({ consume, refund: vi.fn() }));
 
-async function call() {
-  vi.stubEnv("OPENAI_API_KEY", "test-key");
-  vi.resetModules();
-  const { POST } = await import("@/app/api/images/illustration/route");
-  return POST(new Request("http://localhost/api/images/illustration", { method: "POST", body: JSON.stringify({ scene: "a desk" }) }));
-}
+let POST: (req: Request) => Promise<Response>;
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  consume.mockReset();
-});
+beforeAll(async () => {
+  vi.stubEnv("OPENAI_API_KEY", "test-key"); // 라우트가 모듈을 읽을 때 키를 확인한다
+  ({ POST } = await import("@/app/api/images/illustration/route"));
+}, 120_000);
+
+const call = () => POST(new Request("http://localhost/api/images/illustration", { method: "POST", body: JSON.stringify({ scene: "a desk" }) }));
+
+afterEach(() => consume.mockReset());
+afterAll(() => vi.unstubAllEnvs());
 
 describe("/api/images/illustration 차감", () => {
   it("로그인하지 않으면 401", async () => {
