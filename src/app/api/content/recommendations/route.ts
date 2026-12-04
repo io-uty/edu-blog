@@ -1,3 +1,4 @@
+import { requireFeature } from "@/lib/entitlements";
 import { loadRecommendations, RecommendFilters } from "@/lib/recommendData";
 import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, UNAUTHORIZED, type TenantSession } from "@/lib/supabase/server";
 
@@ -7,6 +8,8 @@ export async function GET(req: Request) {
   const s = await getSession();
   if (!s) return UNAUTHORIZED();
   if (!s.tenantId) return NO_TENANT_YET();
+  const gate = await requireFeature(s, "topic_recommend");
+  if (gate) return gate;
   const f = RecommendFilters.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!f.success) return Response.json({ error: "조건을 확인해 주세요." }, { status: 400 });
   try {

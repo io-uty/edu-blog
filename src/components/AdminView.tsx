@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { PageHeader } from "./ui";
 import type { mvpMetrics } from "@/lib/mvpMetrics";
+import type { saasMetrics } from "@/lib/saasMetrics";
 
 // 운영자 대시보드. 숫자는 모두 /api/admin/stats 가 DB 실데이터로 계산한 값이다.
 
@@ -33,6 +34,7 @@ interface Stats {
   totals: { accounts: number; customers: number; admins: number; tenants: number; projects: number; events: number; payments: number; usage: number };
   audit: { created_at: string; admin_email: string | null; action: string; target: string | null; detail: Record<string, unknown> }[];
   mvp?: ReturnType<typeof mvpMetrics>;
+  saas?: ReturnType<typeof saasMetrics> & { users: number; activeTenants: number; generations: number; aiImages: number; publishRate: number | null };
 }
 
 /* ---------- 표시용 ---------- */
@@ -604,6 +606,23 @@ export default function AdminView() {
           {data && k && (
             <>
               <PendingDeposits onChanged={load} />
+              {data.saas && (
+                <Card title="구독 운영 현황" desc="BASIC/PLUS 정기구독 기준 · 운영자 학원 제외 · 테스트 결제는 따로 집계">
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+                    <Tile label="전체 가입자" value={n(data.saas.users)} />
+                    <Tile label="활성 학원" value={n(data.saas.activeTenants)} sub={`${periodLabel} 안에 활동`} />
+                    <Tile label="무료 체험 중" value={n(data.saas.trialing)} sub={`확정 대기 ${n(data.saas.pendingConfirm)} · 미납 ${n(data.saas.pastDue)}`} />
+                    <Tile label="BASIC 구독" value={n(data.saas.basic)} />
+                    <Tile label="PLUS 구독" value={n(data.saas.plus)} />
+                    <Tile label="MRR(실결제)" value={won(data.saas.mrrLive)} sub={`테스트 ${won(data.saas.mrrTest)}`} hint="갱신 예정인 구독(해지 예약 제외)의 월 결제 금액 합" />
+                    <Tile label="결제 성공/실패" value={`${n(data.saas.paySuccessLive)} / ${n(data.saas.payFailLive)}`} sub={`테스트 ${n(data.saas.paySuccessTest)} / ${n(data.saas.payFailTest)} · ${periodLabel}`} />
+                    <Tile label="유료 전환율" value={pctOrDash(data.saas.conversionRate)} sub={`체험 종료 ${n(data.saas.trialEnded)}곳 중 ${n(data.saas.converted)}곳 결제`} />
+                    <Tile label="콘텐츠 생성" value={`${n(data.saas.generations)}건`} sub={periodLabel} />
+                    <Tile label="발행 완료율" value={pctOrDash(data.saas.publishRate)} sub="네이버 글쓰기 이동 대비 발행 완료 표시" hint="네이버 공식 발행 API 가 없어 사용자가 직접 표시한 발행 기준" />
+                    <Tile label="AI 이미지 생성" value={`${n(data.saas.aiImages)}장`} sub={periodLabel} />
+                  </div>
+                </Card>
+              )}
               <div className="grid gap-5 lg:grid-cols-3">
                 <Card title="사용자" desc={`${periodLabel} 기준 신규/활성`}>
                   <div className="grid grid-cols-2 gap-2">

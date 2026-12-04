@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { deckOf, lineOf, loadTemplates, type CardTemplate } from "@/lib/templateRender";
-import { ChevronRight, Download, ImagePlus, Loader2, RefreshCw, Trash2, Wand2, X } from "lucide-react";
+import { ChevronRight, Download, Eye, ImagePlus, Loader2, PencilLine, Redo2, RefreshCw, Trash2, Undo2, Wand2, X } from "lucide-react";
+import { BasicCardTools, CardOverlay, CardTools, LayerPanel, cardEdits, useCardTemplate } from "./CardEditor";
 import { itemsToText, targetKey, textToItems, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
 import type { ImageDesign, ImageLayout } from "@/lib/settings";
 import { imageLabel, imagePosition, sortImages, type ImageItem } from "@/lib/store";
@@ -38,6 +39,10 @@ export interface ImageActions {
   /** 글 전체를 한 템플릿 라인으로(null=글에 맞게 자동, "none"=기본 디자인). pin: 이 이미지는 고른 슬라이드 그대로 */
   setLine: (deck: string | null, pin?: { id: string; templateId: string }) => void;
   remove: (id: string) => void;
+  /** 올린 사진으로 그림 교체(기본 디자인). 이미지 생성 API 는 부르지 않는다 */
+  upload: (id: string, file: File) => void;
+  /** 템플릿의 그림 레이어 하나를 올린 사진으로 교체. 저장되면 true */
+  uploadLayer: (id: string, tplId: string, z: number, file: File) => Promise<boolean>;
   removeIllustration: (id: string) => void;
   useAsset: (id: string, c: NonNullable<ImageItem["assetCandidates"]>[number]) => void;
   download: (item: ImageItem) => void;
@@ -184,18 +189,36 @@ function IconBtn({ label, children, ...rest }: { label: string; children: React.
   );
 }
 
-/** 크게 보기 + 문구·레이아웃 수정 */
+export interface History {
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** 크게 보기 + 결과 카드 직접 수정(요소 고르기·옮기기·색·사진) + 문구·레이아웃 수정 */
 export function ImageLightbox({
   item,
   number,
   actions,
+  history,
   onClose,
 }: {
   item: ImageItem;
   number: number;
   actions: ImageActions;
+  history?: History;
   onClose: () => void;
 }) {
+  const tpl = useCardTemplate(item, actions.design);
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [sel, setSel] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const update = (patch: Partial<ImageItem>) => actions.update(item.id, patch);
+  const ops = tpl ? cardEdits(item, tpl, update) : null;
+  const selLayer = ops && sel !== null ? ops.shown.find((l) => l.z === sel) : undefined;
+  const palette = [actions.design.primary, actions.design.accent, actions.design.point, actions.design.bg, "#ffffff", "#212121", "#fff59d", "#90caf9", "#f8bbd0", "#a5d6a7"];
+  useEffect(() => setSel(null), [tpl?.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -209,7 +232,40 @@ export function ImageLightbox({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-label="이미지 보기" className="flex max-h-full w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-white md:flex-row">
         <div className="relative shrink-0 bg-bg2 md:w-[58%]">
-          <Preview item={item} design={actions.design} />
+          <div className="flex items-center gap-1 border-b border-line bg-white px-3 py-2">
+            {tpl && (
+              <div className="flex rounded-full bg-bg2 p-0.5 text-xs" role="group" aria-label="보기 방식">
+                <button type="button" className={`flex items-center gap-1 rounded-full px-3 py-1 ${mode === "edit" ? "bg-white font-semibold shadow-sm" : "text-sub"}`} aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
+                  <PencilLine size={13} /> 편집
+                </button>
+                <button
+                  type="button"
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 ${mode === "preview" ? "bg-white font-semibold shadow-sm" : "text-sub"}`}
+                  aria-pressed={mode === "preview"}
+                  onClick={() => {
+                    setMode("preview");
+                    setSel(null);
+                  }}
+                >
+                  <Eye size={13} /> 미리보기
+                </button>
+              </div>
+            )}
+            {history && (
+              <div className="ml-auto flex gap-1">
+                <IconBtn label="실행 취소" disabled={!history.canUndo} onClick={history.undo}>
+                  <Undo2 size={14} />
+                </IconBtn>
+                <IconBtn label="다시 실행" disabled={!history.canRedo} onClick={history.redo}>
+                  <Redo2 size={14} />
+                </IconBtn>
+              </div>
+            )}
+          </div>
+          <div className="relative">
+            <Preview item={item} design={actions.design} />
+            {ops && mode === "edit" && <CardOverlay layers={ops.shown} selected={sel} onSelect={setSel} onMove={ops.move} />}
+          </div>
           {busy && (
             <span className="absolute inset-0 flex items-center justify-center bg-white/50">
               <Loader2 size={24} className="animate-spin" />
@@ -229,6 +285,28 @@ export function ImageLightbox({
             </button>
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-[14px]">
+            {selLayer && ops && tpl ? (
+              <LayerPanel
+                key={selLayer.z}
+                layer={selLayer}
+                edit={ops.cur.layers?.[selLayer.z] ?? {}}
+                slotText={ops.slots.get(selLayer.z) ?? ""}
+                palette={palette}
+                busy={uploading}
+                ops={ops}
+                onDone={() => setSel(null)}
+                onUpload={async (f) => {
+                  setUploading(true);
+                  const z = selLayer.z;
+                  if (await actions.uploadLayer(item.id, tpl.id, z, f)) ops.setLayer(z, { photo: true });
+                  setUploading(false);
+                }}
+              />
+            ) : (
+            <>
+            {ops && mode === "edit" && <CardTools ops={ops} color={actions.design.primary} onAdded={setSel} />}
+            {tpl === null && <BasicCardTools item={item} update={update} onUpload={(f) => actions.upload(item.id, f)} busy={busy} />}
+            {tpl === null && (
             <div>
               <label className="label">레이아웃</label>
               <select
@@ -241,6 +319,7 @@ export function ImageLightbox({
                 ))}
               </select>
             </div>
+            )}
             <TemplatePicker
               value={item.templateId}
               defaultId={actions.design.templateId}
@@ -303,6 +382,8 @@ export function ImageLightbox({
                 <p className="mt-1 text-xs text-sub">일러스트 생성은 서버에 이미지 API 키(OPENAI_API_KEY)를 설정하면 사용할 수 있습니다.</p>
               )}
             </details>
+            </>
+            )}
           </div>
           {!!item.assetCandidates?.length && item.copy.visual !== "card" && (
             <div className="border-t border-line px-5 py-3">

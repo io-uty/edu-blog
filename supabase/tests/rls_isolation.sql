@@ -16,7 +16,7 @@ insert into projects (id, tenant_id, topic, content_type) values
   ('a1000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-000000000000', 'A 주제', '영어'),
   ('b1000000-0000-0000-0000-000000000000', 'bbbbbbbb-0000-0000-0000-000000000000', 'B 주제', '편입영어');
 insert into subscriptions (tenant_id, plan_id, status) values
-  ('aaaaaaaa-0000-0000-0000-000000000000', 'trial', 'trial'), ('bbbbbbbb-0000-0000-0000-000000000000', 'trial', 'trial');
+  ('aaaaaaaa-0000-0000-0000-000000000000', 'trial', 'trialing'), ('bbbbbbbb-0000-0000-0000-000000000000', 'trial', 'trialing');
 insert into product_events (tenant_id, user_id, event_type) values
   ('bbbbbbbb-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000b', 'signup_completed');
 
@@ -98,7 +98,7 @@ begin
   assert v = v2, '같은 요청 재전송에 학원이 두 번 만들어짐';
   select count(*) into n from tenant_members where user_id = '00000000-0000-0000-0000-00000000000c'; assert n = 1;
   select count(*) into n from tenant_brands where tenant_id = v; assert n = 1, '브랜드 행 없음';
-  select count(*) into n from subscriptions where tenant_id = v and status = 'trial'; assert n = 1, '체험 구독 없음';
+  select count(*) into n from subscriptions where tenant_id = v; assert n = 0, '카드 등록 없이 체험이 생김';
   raise notice '테넌트 생성 함수 테스트 통과';
 end $$;
 

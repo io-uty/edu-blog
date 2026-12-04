@@ -46,3 +46,6 @@ next-env.d.ts
 # Playwright MCP 로그
 .playwright-mcp/
 ddookddak-extension.zip
+
+# 디자인 에셋 원본 pptx(222MB) — scripts/assets/pptx_layers.py 로 풀어 Supabase 에 올린다
+template12031312/

@@ -26,6 +26,8 @@ export function paymentConfig(): PaymentConfig | null {
   const m = /^(test|live)_sk_/.exec(sk);
   const c = /^(test|live)_ck_/.exec(ck);
   if (!m || !c || m[1] !== c[1]) return null;
+  // 실결제(live) 키는 운영 빌드에서만 쓴다: 개발·미리보기 환경에서 실제 카드가 결제되지 않게
+  if (m[1] === "live" && process.env.NODE_ENV !== "production") return null;
   return { provider: "toss", mode: m[1] as PayMode, clientKey: ck };
 }
 

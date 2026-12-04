@@ -4,8 +4,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 /** 운영자 전용: 입금 확인 대기 주문과, 주문에 연결되지 않은 입금 알림 */
-export async function GET() {
-  const a = await requireAdmin();
+export async function GET(req: Request) {
+  const a = await requireAdmin(req);
   if (!a.ok) return a.res;
   const db = supabaseAdmin();
   const [orders, deposits] = await Promise.all([

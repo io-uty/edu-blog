@@ -205,6 +205,7 @@ export const DocInputSchema = z.object({
   regionIndex: z.number().int().min(0).max(100).nullable().optional(),
   draft: z.unknown(),
   images: z.array(z.unknown()).max(12).optional(),
+  original: z.unknown().optional(),
   createdAt: z.number().optional(),
   updatedAt: z.number().optional(),
 });
@@ -221,6 +222,7 @@ export function rowToDoc(r: any): DocRecord {
     regionIndex: r.region_index ?? 0,
     draft: r.draft,
     images: r.image_items ?? [],
+    original: r.original_content ?? undefined,
     status: r.status === "published_confirmed" ? "published_confirmed" : "draft",
     publishedAt: ms(r.published_confirmed_at),
     createdAt: ms(r.created_at) ?? Date.now(),
@@ -242,6 +244,7 @@ export function docToRow(d: z.infer<typeof DocInputSchema>, tenantId: string, us
     region_index: d.regionIndex ?? null,
     draft: d.draft ?? null,
     image_items: d.images ?? [],
+    original_content: d.original ?? null,
     created_at: iso(d.createdAt) ?? undefined,
     updated_at: iso(d.updatedAt) ?? new Date().toISOString(),
   };

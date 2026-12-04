@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, UNAUTHORIZED } from "@/lib/supabase/server";
 import { consume, refund } from "@/lib/usage";
+import { requireFeature } from "@/lib/entitlements";
 import { randomUUID } from "node:crypto";
 import { IMAGE_STYLE } from "@/config/imageStyle";
 import { ILLUSTRATION_STYLES, type IllustrationStyle } from "@/lib/settings";
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
     if (!session) return UNAUTHORIZED();
     if (!session.tenantId) return NO_TENANT_YET();
   }
+  const gate = await requireFeature(session, "ai_blog");
+  if (gate) return gate;
   if (!KEY) return Response.json({ error: "일러스트 생성 API가 설정되지 않았습니다." }, { status: 501 });
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "일러스트 설명을 확인해 주세요." }, { status: 400 });
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
   if (session?.tenantId) {
     const r = await consume(session.tenantId, session.user.id, "image", key).catch(() => null);
     if (!r) return Response.json({ error: "사용량을 확인하지 못했습니다." }, { status: 500 });
-    if (!r.allowed) return Response.json({ code: "QUOTA_EXCEEDED", error: "이미지 생성 횟수를 모두 사용했습니다. 생성권을 구매해 주세요." }, { status: 402 });
+    if (!r.allowed) return Response.json({ code: "QUOTA_EXCEEDED", error: "이번 이용 기간의 이미지 생성 한도를 모두 사용했습니다. PLUS 로 바꾸면 더 만들 수 있어요." }, { status: 402 });
   }
   const undo = async () => {
     if (session?.tenantId) await refund(session.tenantId, session.user.id, "image", key);

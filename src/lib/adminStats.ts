@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "./supabase/server";
 import { mvpMetrics } from "./mvpMetrics";
+import { saasMetrics } from "./saasMetrics";
 
 // 운영자 대시보드 통계. 모든 값은 DB 실데이터로 계산한다(추정·샘플 없음).
 
@@ -44,10 +45,10 @@ export async function buildStats(days: number | null) {
     all(db, "tenant_members", "tenant_id, user_id, role"),
     all(db, "projects", "id, tenant_id, title, content_type, status, created_at, updated_at, published_confirmed_at, content_plan_id"),
     all(db, "usage_ledger", "tenant_id, usage_type, quantity, created_at"),
-    all(db, "subscriptions", "tenant_id, plan_id, status, started_at, expires_at"),
-    all(db, "payments", "tenant_id, plan_id, amount, status, mode, created_at, verified_at"),
+    all(db, "subscriptions", "tenant_id, plan_id, status, started_at, expires_at, price, mode, trial_ends_at"),
+    all(db, "payments", "tenant_id, plan_id, amount, status, mode, kind, created_at, verified_at"),
     all(db, "product_events", "tenant_id, user_id, event_type, occurred_at, metadata"),
-    all(db, "plans", "id, name, is_trial, content_limit, image_limit, price"),
+    all(db, "plans", "id, name, is_trial, content_limit, image_limit, price, kind"),
     db.from("admin_audit").select("created_at, admin_email, action, target, detail").order("created_at", { ascending: false }).limit(30).then((r) => r.data ?? []),
     all(db, "content_plans", "id, tenant_id, status, created_at, content_outline"),
     all(db, "ai_call_logs", "tenant_id, project_id, content_plan_id, estimated_cost_usd, created_at"),
@@ -70,7 +71,7 @@ export async function buildStats(days: number | null) {
   // 계정별 현재 이용권(가장 최근 trial/active)
   const currentSub = new Map<string, any>();
   for (const s of [...subs].sort((a, b) => a.started_at.localeCompare(b.started_at)))
-    if (s.status === "trial" || s.status === "active") currentSub.set(acct(s.tenant_id), s);
+    if (s.status === "trialing" || s.status === "active" || s.status === "canceled") currentSub.set(acct(s.tenant_id), s);
 
   const usedSince = (tid: string, type: string, start: string) =>
     usage.filter((u) => acct(u.tenant_id) === acct(tid) && u.usage_type === type && u.created_at >= start).reduce((a, u) => a + u.quantity, 0);
@@ -93,7 +94,8 @@ export async function buildStats(days: number | null) {
     const lastTimes = [t.created_at, ...tp.map((p) => p.updated_at), ...te.map((e) => e.occurred_at)].map((x) => new Date(x).getTime());
     const paid = payments.filter((p) => p.tenant_id === t.id && p.status === "paid");
     let state: "trial" | "trial_used_up" | "paid" | "expired" | "none" = "none";
-    if (plan && !expired) state = plan.is_trial ? (limit !== null && used >= limit ? "trial_used_up" : "trial") : "paid";
+    const trial = plan?.is_trial || sub?.status === "trialing";
+    if (plan && !expired) state = trial ? (limit !== null && used >= limit ? "trial_used_up" : "trial") : "paid";
     else if (expired) state = "expired";
     return {
       id: t.id,
@@ -215,8 +217,19 @@ export async function buildStats(days: number | null) {
     .slice(0, 40)
     .map((e) => ({ at: e.occurred_at, type: e.event_type, tenant: e.tenant_id ? nameOf.get(e.tenant_id) ?? "(삭제된 학원)" : "-", meta: e.metadata ?? {} }));
 
+  // 구독 운영 지표(운영자 학원 제외)
+  const saas = saasMetrics({
+    subs: subs.filter((x) => !adminTenant(x.tenant_id)),
+    payments: payments.filter((x) => !adminTenant(x.tenant_id)),
+    subscriptionPlans: new Set(plans.filter((p) => p.kind === "subscription").map((p) => p.id)),
+    acct,
+    inRange,
+  }, now);
+  const publishRate = kpis.naverOpened ? kpis.publishConfirmed / kpis.naverOpened : null;
+
   return {
     generatedAt: new Date(now).toISOString(),
+    saas: { ...saas, users: users.length, activeTenants: activeTenants.size, generations: genInRange, aiImages, publishRate },
     days,
     kpis,
     trend,

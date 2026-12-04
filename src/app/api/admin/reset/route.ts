@@ -15,7 +15,7 @@ const CONFIRM = { data: "데이터 초기화", all: "전체 삭제" } as const;
  * 요금제 설정(plans)·운영자 등록·삭제 기록은 어떤 경우에도 지우지 않는다.
  */
 export async function POST(req: Request) {
-  const a = await requireAdmin();
+  const a = await requireAdmin(req);
   if (!a.ok) return a.res;
   if (!sameOrigin(req)) return Response.json({ error: "허용되지 않은 요청입니다." }, { status: 403 });
   const body = z.object({ scope: z.enum(["data", "all"]), confirm: z.string().max(40) }).safeParse(await req.json().catch(() => null));
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   }
 
   const failed = steps.filter((s) => s.error);
-  await audit(a.user.email, scope === "all" ? "reset_all" : "reset_data", null, { before, accountsDeleted, failed: failed.map((f) => f.name) });
+  await audit(a.user, scope === "all" ? "reset_all" : "reset_data", null, { before, accountsDeleted, failed: failed.map((f) => f.name) });
   if (failed.length) return Response.json({ ok: false, error: `일부 삭제에 실패했습니다: ${failed.map((f) => f.name).join(", ")}`, before, accountsDeleted }, { status: 500 });
   return Response.json({ ok: true, before, accountsDeleted });
 }

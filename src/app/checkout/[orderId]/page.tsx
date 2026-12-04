@@ -1,5 +1,6 @@
 "use client";
 
+import { loadSdk } from "@/lib/tossClient";
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,29 +24,6 @@ interface Order {
   orderName: string;
   plan: { name: string; features?: { summary?: string } } | null;
 }
-
-// 토스페이먼츠 결제창 v2: https://docs.tosspayments.com/sdk/v2/js
-declare global {
-  interface Window {
-    TossPayments?: (clientKey: string) => {
-      payment: (o: { customerKey: string }) => {
-        requestPayment: (o: Record<string, unknown>) => Promise<void>;
-      };
-    };
-  }
-}
-
-function loadSdk(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.TossPayments) return resolve();
-    const s = document.createElement("script");
-    s.src = "https://js.tosspayments.com/v2/standard";
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("sdk"));
-    document.head.appendChild(s);
-  });
-}
-
 
 function BankTransfer({ order, onChange }: { order: Order; onChange: (o: Partial<Order>) => void }) {
   const [name, setName] = useState(order.depositorName ?? "");

@@ -6,14 +6,15 @@ import { toGif } from "@/lib/extras";
 import { autoLayout, canvasToBlob, loadImage, photoFinish, renderImage, variantDesign } from "@/lib/imageRender";
 import type { ImageDesign } from "@/lib/settings";
 import type { ImageItem } from "@/lib/store";
-import { loadTemplates, renderTemplate } from "@/lib/templateRender";
+import { layerPhotoKey, loadTemplates, renderTemplate } from "@/lib/templateRender";
+import { tidyCopy } from "@/lib/imageCopy";
 
 export const illustrationKey = (id: string) => `ill:${id}`;
 
 /** 이미지 항목을 렌더링한 PNG의 object URL. 문구·디자인·일러스트가 바뀌면 다시 그린다. */
 export function useRendered(item: ImageItem | undefined, design: ImageDesign) {
   const [url, setUrl] = useState<string | null>(null);
-  const sig = item ? JSON.stringify([item.copy, item.layout, item.templateId, item.illustration, item.updatedAt, design]) : ""; // design 에 기본 템플릿 포함
+  const sig = item ? JSON.stringify([item.copy, item.layout, item.templateId, item.illustration, item.edits, item.colors, item.updatedAt, design]) : ""; // design 에 기본 템플릿 포함
 
   useEffect(() => {
     if (!item) return;
@@ -43,7 +44,19 @@ export async function renderBlob(item: ImageItem, design: ImageDesign, gif = fal
   if (tid && tid !== "none") {
     const tpl = (await loadTemplates()).find((t) => t.id === tid);
     if (tpl) {
-      const canvas = await renderTemplate(tpl, item.copy);
+      // 사용자 수정은 미리보기·다운로드·발행 모두 이 함수로 그리므로 발행 결과에 그대로 들어간다
+      const edits = item.edits?.[tpl.id];
+      const photos = new Map<number, HTMLImageElement>();
+      await Promise.all(
+        Object.entries(edits?.layers ?? {})
+          .filter(([, e]) => e.photo)
+          .map(async ([z, e]) => {
+            const d = e.photo && (await idbGet(layerPhotoKey(item.id, tpl.id, Number(z))));
+            const img = d ? await loadImage(d).catch(() => null) : null;
+            if (img) photos.set(Number(z), img);
+          }),
+      );
+      const canvas = await renderTemplate(tpl, item.copy, edits, photos);
       return gif ? toGif(canvas) : canvasToBlob(canvas);
     }
   }
@@ -57,8 +70,8 @@ export async function renderBlob(item: ImageItem, design: ImageDesign, gif = fal
   const finished = illustration && design.illustrationStyle === "photo" ? photoFinish(illustration, [...item.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)) : illustration;
   const canvas = await renderImage({
     kind: item.kind,
-    copy: item.copy,
-    design: variantDesign(item.kind, item.sectionIndex, design),
+    copy: tidyCopy(item.copy),
+    design: { ...variantDesign(item.kind, item.sectionIndex, design), ...item.colors },
     layout: item.layout ?? autoLayout(item.kind, item.sectionIndex, design, item.copy),
     illustration: finished,
     logo,

@@ -6,7 +6,7 @@ export const maxDuration = 60;
 
 /** 운영자 전용 전체 통계. platform_admins 에 등록된 계정만 볼 수 있다. */
 export async function GET(req: Request) {
-  const a = await requireAdmin();
+  const a = await requireAdmin(req);
   if (!a.ok) return a.res;
   const d = new URL(req.url).searchParams.get("days");
   const days = d === "all" ? null : Math.min(365, Math.max(1, Number(d) || 30));

@@ -8,6 +8,7 @@ const Patch = z.object({
   draft: z.unknown().optional(),
   plan: z.unknown().optional(),
   images: z.array(z.unknown()).max(12).optional(),
+  original: z.object({ draft: z.unknown(), images: z.array(z.unknown()).max(12), at: z.number() }).optional(), // AI 최초 생성본: 비어 있을 때만 저장
   status: z.enum(["draft", "ready", "published_confirmed"]).optional(),
 });
 
@@ -23,6 +24,10 @@ export async function PUT(req: Request, { params }: Params) {
   const p = Patch.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "콘텐츠 형식을 확인해 주세요." }, { status: 400 });
   const d = p.data;
+  if (d.original) {
+    const { error: oe } = await s.db.from("projects").update({ original_content: d.original }).eq("id", id).eq("tenant_id", s.tenantId).is("original_content", null);
+    if (oe) console.error("[projects] original_content", oe.message); // 원본 보관 실패가 사용자 편집 저장을 막지 않게 한다
+  }
   const { data, error } = await s.db
     .from("projects")
     .update({

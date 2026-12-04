@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Lightbulb, PanelRight, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { History as HistoryIcon, Lightbulb, PanelRight, Redo2, Send, Undo2, X } from "lucide-react";
 import { jumpTo } from "@/lib/locate";
 import type { Draft } from "@/lib/schemas";
 import type { Settings } from "@/lib/settings";
 import type { TenantProfile } from "@/lib/tenant";
-import type { DocRecord, Quality } from "@/lib/store";
+import type { DocRecord, ImageItem, Quality } from "@/lib/store";
 import DocEditor from "./DocEditor";
-import { DesignPanel, ImageGallery, ImageLightbox, imageNumber, type ImageActions } from "./images";
+import { DesignPanel, ImageGallery, ImageLightbox, imageNumber, type History, type ImageActions } from "./images";
 import ReviewPanel from "./ReviewPanel";
 import { PageHeader, StepBar } from "./ui";
 
@@ -22,6 +22,49 @@ export function SaveLabel({ save }: { save: SaveState }) {
     return <>자동 저장됨 {String(d.getHours()).padStart(2, "0")}:{String(d.getMinutes()).padStart(2, "0")}</>;
   }
   return <>자동 저장</>;
+}
+
+type Snap = { draft: Draft; images: ImageItem[] };
+const MAX_HISTORY = 50;
+
+/** 본문·이미지 편집 이력. 이어서 입력한 변경은 0.5초 단위로 한 번에 묶는다. */
+function useHistory(doc: DocRecord, restore: (s: Snap) => void): History {
+  const past = useRef<Snap[]>([]);
+  const future = useRef<Snap[]>([]);
+  const last = useRef<Snap>({ draft: doc.draft, images: doc.images ?? [] });
+  const restoring = useRef(false);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const cur = { draft: doc.draft, images: doc.images ?? [] };
+    if (restoring.current) {
+      restoring.current = false;
+      last.current = cur;
+      return;
+    }
+    if (cur.draft === last.current.draft && cur.images === last.current.images) return;
+    const t = setTimeout(() => {
+      past.current = [...past.current, last.current].slice(-MAX_HISTORY);
+      future.current = [];
+      last.current = cur;
+      bump((n) => n + 1);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [doc.draft, doc.images]);
+  const step = (from: React.RefObject<Snap[]>, to: React.RefObject<Snap[]>) => {
+    const prev = from.current.at(-1);
+    if (!prev) return;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, { draft: doc.draft, images: doc.images ?? [] }];
+    restoring.current = true;
+    restore(prev);
+    bump((n) => n + 1);
+  };
+  return {
+    undo: () => step(past, future),
+    redo: () => step(future, past),
+    canUndo: past.current.length > 0,
+    canRedo: future.current.length > 0,
+  };
 }
 
 type Tab = "review" | "images" | "design";
@@ -38,6 +81,7 @@ export default function EditorView({
   openImage,
   onCloseImage,
   onChange,
+  onRestore,
   onPublish,
 }: {
   doc: DocRecord;
@@ -50,8 +94,29 @@ export default function EditorView({
   openImage: string | null;
   onCloseImage: () => void;
   onChange: (d: Draft) => void;
+  onRestore: (draft: Draft, images: ImageItem[]) => void;
   onPublish: () => void;
 }) {
+  const history = useHistory(doc, (s) => onRestore(s.draft, s.images));
+  // 글 입력 칸 밖에서 Ctrl/Cmd+Z: 편집 이력 되돌리기(입력 칸 안에서는 브라우저 기본 되돌리기)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable) return;
+      e.preventDefault();
+      if (e.shiftKey) history.redo();
+      else history.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [history]);
+  const edited = !!doc.original && (doc.original.draft !== doc.draft || doc.original.images !== doc.images);
+  const revert = () => {
+    if (!doc.original) return;
+    if (!window.confirm("직접 고친 본문과 이미지를 모두 AI가 처음 만든 결과로 되돌릴까요? 되돌린 뒤에도 '실행 취소'로 다시 가져올 수 있습니다.")) return;
+    onRestore(doc.original.draft, doc.original.images);
+  };
   const [panel, setPanel] = useState(false);
   const [tab, setTab] = useState<Tab>("review");
   const [tip, setTip] = useState(false);
@@ -91,6 +156,17 @@ export default function EditorView({
         status={<SaveLabel save={save} />}
         actions={
           <>
+            <button className="btn px-2" onClick={history.undo} disabled={!history.canUndo} aria-label="실행 취소" title="실행 취소 (Ctrl+Z)">
+              <Undo2 size={16} />
+            </button>
+            <button className="btn px-2" onClick={history.redo} disabled={!history.canRedo} aria-label="다시 실행" title="다시 실행 (Ctrl+Shift+Z)">
+              <Redo2 size={16} />
+            </button>
+            {edited && (
+              <button className="btn" onClick={revert} title="AI가 처음 만든 결과로 되돌리기">
+                <HistoryIcon size={15} /> AI 원본으로
+              </button>
+            )}
             <button className="btn" onClick={() => setPanel((p) => !p)} aria-pressed={panel}>
               <PanelRight size={16} /> {panel ? "도구 닫기" : "검토·이미지·디자인"}
             </button>
@@ -190,7 +266,7 @@ export default function EditorView({
         )}
       </div>
       {lightboxItem && (
-        <ImageLightbox item={lightboxItem} number={imageNumber(images, lightboxItem.id)} actions={imageActions} onClose={onCloseImage} />
+        <ImageLightbox item={lightboxItem} number={imageNumber(images, lightboxItem.id)} actions={imageActions} history={history} onClose={onCloseImage} />
       )}
     </div>
   );

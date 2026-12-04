@@ -20,6 +20,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
   const [f, setF] = useState({ level: "", grade: "", schoolId: "", type: "", goal: "" });
   const [res, setRes] = useState<Res | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [upsell, setUpsell] = useState(false); // BASIC: 주제 추천은 PLUS 기능(서버가 402 PLAN_REQUIRED)
   const [more, setMore] = useState(false); // 처음엔 4개만: 목록이 길면 입력창이 화면 밖으로 밀린다
   const viewed = useRef(false);
 
@@ -31,7 +32,10 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
       .then(async (r) => ({ ok: r.ok, j: await r.json().catch(() => ({})) }))
       .then(({ ok, j }) => {
         if (!alive) return;
-        if (!ok) return setError(j.error || "추천을 불러오지 못했습니다.");
+        if (!ok) {
+          setUpsell(j.code === "PLAN_REQUIRED");
+          return setError(j.error || "추천을 불러오지 못했습니다.");
+        }
         setRes(j);
         setError(null);
         // MVP 지표: 추천을 본 횟수(화면을 연 뒤 첫 목록만)
@@ -46,6 +50,13 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
     };
   }, [f]);
 
+  if (error && upsell)
+    return (
+      <p className="rounded-xl border border-line bg-bg2 px-4 py-3 text-[14px] text-sub">
+        학원 일정·시험 시즌에 맞춘 <b className="text-ink">주제 추천</b>은 PLUS 요금제 기능이에요. 지금은 아래에 주제를 직접 적어 글을 만들 수 있어요.{" "}
+        <a className="font-semibold text-brand-dark underline" href="#/billing">PLUS 보기</a>
+      </p>
+    );
   if (error) return null; // 추천을 못 불러와도 직접 입력은 그대로 쓸 수 있다
   const sel = "rounded-lg border border-line bg-white px-2 py-1.5 text-[14px] outline-none";
   const grades = f.level ? GRADES[f.level as SchoolLevel] : [];

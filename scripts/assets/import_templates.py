@@ -65,13 +65,16 @@ def roles(texts):
 
 
 def main():
-    uploaded, rows, skipped = {}, [], 0
+    uploaded, rows, skipped, inactive = {}, [], 0, []
     font_cache = {}
     for deck in sorted(os.listdir(ROOT)):
         dp = os.path.join(ROOT, deck, "deck.json")
         if not os.path.exists(dp):
             continue
-        for s in json.load(open(dp))["slides"]:
+        meta = json.load(open(dp))
+        if meta.get("active") is False:  # pptx_layers.py 가 공부와 관계없다고 표시한 덱
+            inactive.append(deck)
+        for s in meta["slides"]:
             sdir = os.path.join(ROOT, deck, f"slide-{s['n']:02d}")
             lp = os.path.join(sdir, "layers.json")
             if not os.path.exists(lp):
@@ -134,7 +137,10 @@ def main():
         return
     for i in range(0, len(rows), 50):
         req("POST", "/rest/v1/card_templates?on_conflict=id", json.dumps(rows[i:i + 50]).encode(), {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
-    print("저장 완료")
+    if inactive:
+        decks = ",".join(urllib.parse.quote(f'"{d}"') for d in inactive)
+        req("PATCH", f"/rest/v1/card_templates?deck=in.({decks})", json.dumps({"is_active": False}).encode(), {"Content-Type": "application/json", "Prefer": "return=minimal"})
+    print(f"저장 완료(비활성 덱 {len(inactive)}개)")
 
 
 if __name__ == "__main__":

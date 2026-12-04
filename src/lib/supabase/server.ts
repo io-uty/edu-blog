@@ -35,6 +35,7 @@ export interface TenantSession {
   user: User;
   tenantId: string | null;
   role: "owner" | "admin" | "editor" | null;
+  isPlatformAdmin: boolean;
   db: SupabaseClient; // 사용자 권한(RLS)
 }
 
@@ -45,16 +46,37 @@ export async function setCurrentTenant(tenantId: string) {
   (await cookies()).set(TENANT_COOKIE, tenantId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
 }
 
-/** 로그인 사용자와 선택한 학원을 서버에서 확인한다. 선택한 학원에 소속이 아니면 첫 학원을 쓴다. */
+/**
+ * 로그인 사용자와 선택한 학원을 서버에서 확인한다. 선택한 학원에 소속이 아니면 첫 학원을 쓴다.
+ * 이용 정지된 계정은 로그인하지 않은 것으로 본다(모든 API 가 401).
+ */
 export async function getSession(): Promise<TenantSession | null> {
   if (!SUPABASE_ENABLED) return null;
   const db = await supabaseUser();
   const { data, error } = await db.auth.getUser();
   if (error || !data.user) return null;
   const want = (await cookies()).get(TENANT_COOKIE)?.value;
-  const { data: ms } = await db.from("tenant_members").select("tenant_id, role").eq("user_id", data.user.id).order("created_at");
+  const [{ data: ms }, { data: pa }, { data: flag }] = await Promise.all([
+    db.from("tenant_members").select("tenant_id, role").eq("user_id", data.user.id).order("created_at"),
+    db.from("platform_admins").select("user_id").eq("user_id", data.user.id).maybeSingle(),
+    supabaseAdmin().from("account_flags").select("suspended_at").eq("user_id", data.user.id).maybeSingle(),
+  ]);
+  if (flag?.suspended_at) return null;
   const m = ms?.find((x) => x.tenant_id === want) ?? ms?.[0];
-  return { user: data.user, tenantId: m?.tenant_id ?? null, role: (m?.role as TenantSession["role"]) ?? null, db };
+  return { user: data.user, tenantId: m?.tenant_id ?? null, role: (m?.role as TenantSession["role"]) ?? null, isPlatformAdmin: !!pa, db };
+}
+
+/** 이용 정지 여부(로그인 화면 안내용) */
+export async function isSuspended(userId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin().from("account_flags").select("suspended_at").eq("user_id", userId).maybeSingle();
+  return !!data?.suspended_at;
+}
+
+/** 로그인 실패·권한 없는 접근 등 보안 기록(서버만 쓰고 운영자만 읽는다). 실패해도 요청은 막지 않는다. */
+export async function securityEvent(kind: string, req: Request | null, userId: string | null = null, detail: Record<string, unknown> = {}) {
+  const ip = req ? (req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null) : null;
+  const { error } = await supabaseAdmin().from("security_events").insert({ kind, user_id: userId, ip, detail });
+  if (error) console.error("[security_event]", kind, error.message);
 }
 
 export const UNAUTHORIZED = () => Response.json({ error: "로그인이 필요합니다." }, { status: 401 });

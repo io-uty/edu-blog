@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { SUPABASE_ENABLED, supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 import { HOUR, allow, clientIp, tooMany } from "@/lib/rateLimit";
+import { recordConsent } from "@/lib/consent";
 
 const Body = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
   loginId: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{4,20}$/),
   password: z.string().min(8).max(72),
+  agree: z.object({ terms: z.literal(true), privacy: z.literal(true), age14: z.literal(true) }),
 });
 const bad = (error: string, status: number) => Response.json({ error }, { status });
 
@@ -14,7 +16,8 @@ export async function POST(req: Request) {
   if (!SUPABASE_ENABLED) return bad("서버 설정이 필요합니다.", 503);
   if (!(await allow(`signup:ip:${clientIp(req)}`, 5, HOUR))) return tooMany("가입 시도가 너무 많습니다. 1시간 뒤 다시 시도해 주세요.");
   const p = Body.safeParse(await req.json().catch(() => null));
-  if (!p.success) return bad("입력한 내용을 확인해 주세요. 아이디는 영문 소문자·숫자·_ 4~20자, 비밀번호는 8자 이상입니다.", 400);
+  if (!p.success)
+    return bad(p.error.issues.some((i) => i.path[0] === "agree") ? "필수 약관에 모두 동의해 주세요." : "입력한 내용을 확인해 주세요. 아이디는 영문 소문자·숫자·_ 4~20자, 비밀번호는 8자 이상입니다.", 400);
   const { email, loginId, password } = p.data;
 
   const admin = supabaseAdmin();
@@ -40,6 +43,7 @@ export async function POST(req: Request) {
     console.error("[auth:signup]", pe.code, pe.message);
     return bad("가입하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", 500);
   }
+  await recordConsent(u.user.id);
   // 메일 인증을 끈 프로젝트면 바로 로그인된 상태(session 있음)
   return Response.json({ ok: true, confirm: !u.session });
 }

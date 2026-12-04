@@ -7,10 +7,11 @@ begin
   -- 같은 요청 재전송은 같은 학원을 돌려준다
   a3 := create_tenant_for_user('00000000-0000-0000-0000-0000000000f1', '바른 영어학원', '영어학원');
   assert a = a3, '같은 요청 재전송에 학원이 두 번 만들어짐';
-  -- 한 계정이 다른 학원을 추가할 수 있다. 체험은 첫 학원에만.
+  -- 한 계정이 다른 학원을 추가할 수 있다. 학원을 만들어도 이용권은 생기지 않는다(기존 계정의 체험은 legacy 로 남음).
   a2 := create_tenant_for_user('00000000-0000-0000-0000-0000000000f1', '다른이름학원', '영어학원');
   assert a <> a2, '두 번째 학원이 만들어지지 않음';
-  select count(*) into n from subscriptions where tenant_id in (a, a2); assert n = 1, '학원마다 체험이 생김';
+  select count(*) into n from subscriptions where tenant_id in (a, a2); assert n = 0, '학원 생성만으로 이용권이 생김';
+  insert into subscriptions (tenant_id, plan_id, status, expires_at) values (a, 'trial', 'trialing', now() + interval '30 days');
   -- 한도는 계정 전체로 나눠 쓴다: 두 번째 학원에서도 첫 학원 체험으로 생성 가능, 사용량은 합산
   update plans set content_limit = 2 where id = 'trial';
   select * into r from consume_usage(a, null, 'content', 1, null, 'u1'); assert r.allowed;

@@ -6,6 +6,7 @@ import { MODEL, toUserMessage, withLlmCalls } from "@/lib/llm";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, supabaseAdmin, UNAUTHORIZED, type TenantSession } from "@/lib/supabase/server";
 import { saveLlmCalls } from "@/lib/usage";
+import { requireFeature } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -19,6 +20,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   if (!s0.tenantId) return NO_TENANT_YET();
   if (s0.role === "editor") return Response.json({ error: "학원 관리자만 분석할 수 있습니다." }, { status: 403 });
   const s = s0 as TenantSession & { tenantId: string };
+  const gate = await requireFeature(s, "brand_curriculum");
+  if (gate) return gate;
   const id = z.string().uuid().safeParse((await params).id);
   const m = id.success ? await ownMaterial(s, id.data) : null;
   if (!m || !m.storage_path) return Response.json({ error: "시험 자료를 찾지 못했습니다." }, { status: 404 });

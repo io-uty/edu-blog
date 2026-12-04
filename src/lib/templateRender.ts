@@ -1,22 +1,75 @@
 // 디자인 에셋 카드뉴스 템플릿 렌더링. 이미지 레이어는 그대로 그리고, 글자 레이어(제목·머리말·부제·본문 자리)는
 // 이미 만들어진 이미지 문구(ImageCopy)로 채운다. 새 LLM 호출 없음. 브라우저 전용(fillSlots 만 순수 함수).
-import type { ImageCopy } from "./imageCopy";
+import { tidyCopy, type ImageCopy } from "./imageCopy";
 import { TEMPLATE_FONTS } from "./templateFonts";
 
 type Box = { x: number; y: number; w: number; h: number; rot?: number }; // rot: 시계 방향 각도(도)
+/** 템플릿별 편집 범위(card_templates.layers 에 넣는다). 로고·브랜드 요소를 고정·보호할 때 쓴다. 없으면 자유롭게 고친다. */
+export type LayerLock = { move?: boolean; remove?: boolean; style?: boolean };
 export type TplLayer =
-  | { z: number; type: "image"; url: string; box: Box }
-  | { z: number; type: "text"; box: Box; px: number; color: string; bold: boolean; align: "left" | "center"; role: "title" | "eyebrow" | "sub" | "body"; idx: number; font?: string; raw?: string }; // font: 원본 글꼴 이름, raw: 원본 예시 문구(라인 고르기에만 씀)
+  | { z: number; type: "image"; url: string; box: Box; lock?: LayerLock }
+  | { z: number; type: "text"; box: Box; lock?: LayerLock; px: number; color: string; bold: boolean; align: "left" | "center"; role: "title" | "eyebrow" | "sub" | "body"; idx: number; font?: string; raw?: string }; // font: 원본 글꼴 이름, raw: 원본 예시 문구(라인 고르기에만 씀)
 export interface CardTemplate { id: string; deck: string; slide_no: number; layers: TplLayer[]; text_count: number; preview_url: string | null }
 
+/** 사용자가 결과 카드에서 직접 고친 내용. 템플릿 원본 레이어는 건드리지 않고 그릴 때만 덮어쓴다. */
+export interface LayerEdit {
+  text?: string; // 글자 자리 문구 직접 수정(없으면 이미지 문구로 채움)
+  color?: string; // 글자색 / 그림 레이어는 모양을 살린 채 이 색으로 칠한다
+  scale?: number; // 크기 배율(상자 가운데 기준)
+  bold?: boolean;
+  align?: "left" | "center";
+  dx?: number; // 1080 기준 이동
+  dy?: number;
+  hidden?: boolean;
+  photo?: boolean; // 그림 레이어를 올린 사진으로 교체(사진은 IndexedDB layerPhotoKey)
+  fit?: "cover" | "contain";
+  radius?: number; // 올린 사진 모서리 둥글기(1080 기준 px)
+  lh?: number; // 줄 간격 배율(기본 1.25)
+  order?: number; // 겹침 순서(없으면 z). 앞으로/뒤로 보내기
+}
+export interface CardEdits {
+  layers?: Record<number, LayerEdit>; // key: 레이어 z (normalize 뒤 기준)
+  added?: TextLayer[]; // 사용자가 추가한 글상자
+}
+export const layerPhotoKey = (itemId: string, tplId: string, z: number) => `lyr:${itemId}:${tplId}:${z}`;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** 잠긴 항목을 뺀 실제 적용할 수정(저장된 값이 있어도 템플릿 잠금이 이긴다) */
+export function allowed(l: TplLayer, x?: LayerEdit): LayerEdit | undefined {
+  if (!x || !l.lock) return x;
+  const { move, remove, style } = l.lock;
+  return { ...x, ...(move ? { dx: undefined, dy: undefined, scale: undefined } : {}), ...(remove ? { hidden: undefined } : {}), ...(style ? { color: undefined, bold: undefined, align: undefined } : {}) };
+}
+
+/** 편집을 반영한 레이어를 그리는 순서(order 없으면 z)로 돌려준다(숨긴 레이어 제외, 추가한 글상자 포함). 가운데가 캔버스 밖으로 나가지 않게 막는다. */
+export function applyEdits(layers: TplLayer[], e?: CardEdits): TplLayer[] {
+  const key = (l: TplLayer) => e?.layers?.[l.z]?.order ?? l.z;
+  const all = [...layers, ...(e?.added ?? [])].sort((a, b) => key(a) - key(b));
+  if (!e) return all;
+  return all.flatMap((l): TplLayer[] => {
+    const x = allowed(l, e.layers?.[l.z]);
+    if (!x) return [l];
+    if (x.hidden) return [];
+    const s = clamp(x.scale ?? 1, 0.3, 3);
+    const b = l.box;
+    const w = b.w * s, h = b.h * s;
+    const cx = clamp(b.x + b.w / 2 + (x.dx ?? 0), 0, 1080), cy = clamp(b.y + b.h / 2 + (x.dy ?? 0), 0, 1080);
+    const box = { ...b, x: cx - w / 2, y: cy - h / 2, w, h };
+    if (l.type === "image") return [{ ...l, box }];
+    return [{ ...l, box, px: l.px * s, color: x.color ?? l.color, bold: x.bold ?? l.bold, align: x.align ?? l.align }];
+  });
+}
+
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", sans-serif';
-type TextLayer = Extract<TplLayer, { type: "text" }>;
+export type TextLayer = Extract<TplLayer, { type: "text" }>;
 
 /** 글자 자리마다 넣을 문구(z → 문구). 남는 자리는 비운다(템플릿 원래 예시 문구는 쓰지 않는다). */
 export function fillSlots(layers: TplLayer[], copy: ImageCopy): Map<number, string> {
   const texts = layers.filter((l): l is TextLayer => l.type === "text");
   const by = (role: TextLayer["role"]) => texts.filter((t) => t.role === role).sort((a, b) => a.idx - b.idx);
   const out = new Map<number, string>(texts.map((t) => [t.z, ""]));
+  copy = tidyCopy(copy);
   const titles = by("title");
   const lines = copy.title.filter(Boolean);
   titles.forEach((t, i) => {
@@ -24,7 +77,6 @@ export function fillSlots(layers: TplLayer[], copy: ImageCopy): Map<number, stri
     else out.set(t.z, lines.slice(i).join(" "));
   });
   by("eyebrow").forEach((t) => out.set(t.z, copy.eyebrow));
-  by("sub").forEach((t) => out.set(t.z, copy.sub));
   const slots = by("body");
   // 본문 자리가 항목 수의 정확히 두 배면 "항목 / 설명" 짝으로 채운다(템플릿의 라벨+설명 구조)
   const paired = copy.items.length > 0 && slots.length === copy.items.length * 2 && copy.items.every((x) => x.detail);
@@ -32,6 +84,10 @@ export function fillSlots(layers: TplLayer[], copy: ImageCopy): Map<number, stri
   const body = paired
     ? copy.items.flatMap((x) => [x.label, x.detail])
     : [...new Set([...copy.items.map((x) => (x.detail ? `${x.label} ${x.detail}` : x.label)), ...copy.points].filter(Boolean))];
+  // 부제가 비었는데 본문 자리보다 항목이 많으면 첫 항목을 부제 자리에 넣는다(부제 자리가 빈칸으로 남지 않게)
+  const subs = by("sub");
+  const sub = copy.sub || (subs.length && body.length > slots.length ? body.shift()! : "");
+  subs.forEach((t) => out.set(t.z, sub));
   slots.forEach((t, i) => out.set(t.z, body[i] ?? ""));
   return out;
 }
@@ -129,44 +185,67 @@ export function wrap(text: string, fits: (s: string) => boolean): string[] {
 /** px 에서 시작해 상자(높이 포함) 안에 들어갈 때까지 줄바꿈하며 글자를 줄인다 */
 const MIN_PX = 20; // 1080px 카드에서 이보다 작으면 블로그에서 읽히지 않는다
 
-function fit(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, px: number, font: (p: number) => string) {
+function fit(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, px: number, font: (p: number) => string, k = 1.25) {
   px = Math.max(MIN_PX, px);
   const fits = (s: string) => ctx.measureText(s).width <= t.box.w;
   let lines = [text];
   for (; px >= MIN_PX; px -= 1) {
     ctx.font = font(px);
     lines = wrap(text, fits);
-    if (lines.length * px * 1.25 <= Math.max(t.box.h, px * 1.3)) return { px, lines };
+    if (lines.length * px * k <= Math.max(t.box.h, px * 1.3)) return { px, lines };
   }
-  // 가장 작은 크기로도 넘치면 더 줄이지 않고 들어가는 줄까지만 쓰고 "…"
+  // 가장 작은 크기로도 넘치면 들어가는 줄까지만 쓴다(줄은 낱말 단위로 나뉘어 완성된 낱말로 끝난다)
   px = MIN_PX;
   ctx.font = font(px);
-  const max = Math.max(1, Math.floor(Math.max(t.box.h, px * 1.3) / (px * 1.25)));
-  lines = wrap(text, fits).slice(0, max);
-  let last = lines[max - 1] ?? "";
-  while (last.length > 1 && !fits(`${last}…`)) last = last.slice(0, -1);
-  lines[lines.length - 1] = `${last.trimEnd()}…`;
-  return { px, lines };
+  const max = Math.max(1, Math.floor(Math.max(t.box.h, px * 1.3) / (px * k)));
+  return { px, lines: wrap(text, fits).slice(0, max) };
 }
 
-function drawText(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, family: string | null) {
-  // 원본 글꼴 파일은 굵기가 이미 들어 있으니 그대로, 없으면 Pretendard 굵기로 흉내 낸다
-  const font = (p: number) => (family ? `${p}px ${family}, ${FONT}` : `${t.bold ? 800 : 500} ${p}px ${FONT}`);
+function drawText(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, family: string | null, bold?: boolean, k = 1.25) {
+  // 원본 글꼴 파일은 굵기가 이미 들어 있으니 그대로(사용자가 굵게를 고르면 굵게), 없으면 Pretendard 굵기로 흉내 낸다
+  const font = (p: number) => (family ? `${bold ? "bold " : ""}${p}px ${family}, ${FONT}` : `${t.bold ? 800 : 500} ${p}px ${FONT}`);
   // 여러 줄 상자는 t.px 가 크게 잡혀 있어, 원래 예시 문구가 상자에 들어가는 크기를 기준으로 삼고 짧은 문구는 1.5배까지만 키운다
   const max = Math.max(12, t.px);
   const design = t.raw ? Math.min(max, fit(ctx, t, t.raw, max, font).px * 1.5) : max;
-  const { px, lines } = fit(ctx, t, text, design, font);
+  const { px, lines } = fit(ctx, t, text, design, font, k);
   ctx.font = font(px);
   ctx.fillStyle = t.color;
   ctx.textAlign = t.align;
   ctx.textBaseline = "top";
-  const lh = px * 1.25;
+  const lh = px * k;
   const top = t.box.y + Math.max(0, (t.box.h - lh * lines.length) / 2);
   const x = t.align === "center" ? t.box.x + t.box.w / 2 : t.box.x;
   lines.forEach((l, i) => ctx.fillText(l, x, top + i * lh, t.box.w + 4));
 }
 
-export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy): Promise<HTMLCanvasElement> {
+/** 그림을 상자에 맞춰 그린다(cover: 꽉 채우고 넘치는 곳 자름 / contain: 다 보이게) */
+function drawFitted(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, b: Box, fit: "cover" | "contain", radius = 0) {
+  const sc = (fit === "cover" ? Math.max : Math.min)(b.w / img.width, b.h / img.height);
+  const w = img.width * sc, h = img.height * sc;
+  ctx.save();
+  ctx.beginPath();
+  if (radius > 0 && ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, Math.min(radius, b.w / 2, b.h / 2));
+  else ctx.rect(b.x, b.y, b.w, b.h);
+  ctx.clip();
+  ctx.drawImage(img, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
+  ctx.restore();
+}
+
+/** 투명 부분은 남기고 그림을 한 색으로 칠한다(띠·도형·배경 색 바꾸기) */
+function tinted(img: HTMLImageElement, b: Box, color: string) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(b.w));
+  c.height = Math.max(1, Math.round(b.h));
+  const x = c.getContext("2d")!;
+  x.drawImage(img, 0, 0, c.width, c.height);
+  x.globalCompositeOperation = "source-in";
+  x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/** edits: 사용자 수정(없으면 AI 결과 그대로) / photos: 사진으로 바꾼 그림 레이어(z → 이미지) */
+export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy, edits?: CardEdits, photos?: Map<number, HTMLImageElement>): Promise<HTMLCanvasElement> {
   await document.fonts?.ready;
   const cv = document.createElement("canvas");
   cv.width = cv.height = 1080;
@@ -175,12 +254,14 @@ export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy): Promis
   ctx.fillRect(0, 0, 1080, 1080);
   const fixed = normalize(tpl.layers);
   const slots = fillSlots(fixed, copy);
-  const layers = [...fixed].sort((a, b) => a.z - b.z);
+  const layers = applyEdits(fixed, edits);
   const pics = await Promise.all(layers.map((l) => (l.type === "image" ? load(l.url) : Promise.resolve(null))));
   const families = await Promise.all(layers.map((l) => (l.type === "text" ? loadFont(l.font) : Promise.resolve(null))));
   layers.forEach((l, i) => {
-    const text = l.type === "text" ? slots.get(l.z) : null;
-    if (l.type === "image" ? !pics[i] : !text) return;
+    const e = allowed(l, edits?.layers?.[l.z]);
+    const photo = l.type === "image" && e?.photo ? photos?.get(l.z) : undefined;
+    const text = l.type === "text" ? (e?.text ?? slots.get(l.z) ?? "") : null;
+    if (l.type === "image" ? !pics[i] && !photo : !text) return;
     ctx.save();
     // 기울인 레이어는 상자 가운데를 기준으로 돌린다
     if (l.box.rot) {
@@ -189,8 +270,9 @@ export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy): Promis
       ctx.rotate((l.box.rot * Math.PI) / 180);
       ctx.translate(-cx, -cy);
     }
-    if (l.type === "image") ctx.drawImage(pics[i]!, l.box.x, l.box.y, l.box.w, l.box.h);
-    else drawText(ctx, l, text!, families[i]);
+    if (photo) drawFitted(ctx, photo, l.box, e?.fit ?? "cover", e?.radius);
+    else if (l.type === "image") ctx.drawImage(e?.color ? tinted(pics[i]!, l.box, e.color) : pics[i]!, l.box.x, l.box.y, l.box.w, l.box.h);
+    else drawText(ctx, l, text!, families[i], e?.bold, e?.lh);
     ctx.restore();
   });
   return cv;
@@ -213,6 +295,9 @@ export function loadTemplates(): Promise<CardTemplate[]> {
 type Slot = { id: string; kind: "thumbnail" | "section"; sectionIndex: number | null; copy: ImageCopy; templateId?: string };
 
 export const deckOf = (id?: string | null) => (id && id !== "none" && id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null);
+
+/** 지금 쓸 수 없는(숨겼거나 지운) 템플릿을 가리키는 이미지가 있는지. ids: 쓸 수 있는 템플릿 id */
+export const hasHiddenTemplate = (items: { templateId?: string }[], ids: Set<string>) => items.some((i) => !!i.templateId && i.templateId !== "none" && !ids.has(i.templateId));
 
 /** 이 글이 쓰는 라인. "none" 은 기본 디자인, null 은 아직 정하지 않음 */
 export function lineOf(items: { templateId?: string }[]): string | null {

@@ -23,6 +23,7 @@ export default function LoginPage() {
     const q = new URLSearchParams(window.location.search);
     if (q.get("confirmed")) setInfo("이메일 인증이 끝났습니다. 로그인해 주세요.");
     if (q.get("error") === "oauth") setError("구글 로그인을 완료하지 못했습니다. 다시 시도해 주세요.");
+    if (q.get("left")) setInfo("탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.");
   }, []);
 
   const submit = (e: React.FormEvent) => {
@@ -68,6 +69,11 @@ export default function LoginPage() {
             회원가입
           </a>
         </p>
+        <nav className="mt-6 flex justify-center gap-4 text-xs text-sub">
+          <a href="/pricing">요금제</a>
+          <a href="/terms">이용약관</a>
+          <a className="font-semibold" href="/privacy">개인정보 처리방침</a>
+        </nav>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { systemPrompt } from "@/lib/prompts";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { findRecommendation } from "@/lib/recommendData";
 import { getCtx } from "@/lib/requestCtx";
+import { requireFeature } from "@/lib/entitlements";
 import type { TenantSession } from "@/lib/supabase/server";
 import { saveLlmCalls } from "@/lib/usage";
 
@@ -22,6 +23,8 @@ export async function POST(req: Request) {
   if (!got.ok) return got.res;
   const s = got.session as (TenantSession & { tenantId: string }) | null;
   if (!s) return Response.json({ error: "기획안은 로그인(DB 연결) 상태에서 만들 수 있습니다." }, { status: 400 });
+  const gate = await requireFeature(s, "topic_recommend");
+  if (gate) return gate;
   if (!(await allow(`plan:${s.user.id}`, 20, HOUR))) return tooMany("기획안을 너무 많이 만들었습니다. 잠시 뒤 다시 시도해 주세요.");
 
   const found = await findRecommendation(s, p.data.key).catch((e) => (console.error("[plan:find]", e), null));

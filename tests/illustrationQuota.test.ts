@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 // 학원이 없는 계정이 이미지 API 를 차감 없이 부르지 못하는지 확인한다.
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string }; tenantId: string | null } }));
 const consume = vi.hoisted(() => vi.fn());
+const gate = vi.hoisted(() => ({ res: null as Response | null }));
 
 vi.mock("@/lib/supabase/server", () => ({
   SUPABASE_ENABLED: true,
@@ -11,6 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({
   NO_TENANT_YET: () => Response.json({ error: "no tenant" }, { status: 403 }),
 }));
 vi.mock("@/lib/usage", () => ({ consume, refund: vi.fn() }));
+vi.mock("@/lib/entitlements", () => ({ requireFeature: async () => gate.res }));
 
 let POST: (req: Request) => Promise<Response>;
 
@@ -21,7 +23,10 @@ beforeAll(async () => {
 
 const call = () => POST(new Request("http://localhost/api/images/illustration", { method: "POST", body: JSON.stringify({ scene: "a desk" }) }));
 
-afterEach(() => consume.mockReset());
+afterEach(() => {
+  consume.mockReset();
+  gate.res = null;
+});
 afterAll(() => vi.unstubAllEnvs());
 
 describe("/api/images/illustration 차감", () => {
@@ -34,6 +39,16 @@ describe("/api/images/illustration 차감", () => {
     session.current = { user: { id: "u1" }, tenantId: null };
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     expect((await call()).status).toBe(403);
+    expect(consume).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("구독·체험이 없으면(권한 검사 402) 차감·이미지 API 를 부르지 않는다", async () => {
+    session.current = { user: { id: "u1" }, tenantId: "t1" };
+    gate.res = Response.json({ code: "SUBSCRIPTION_REQUIRED" }, { status: 402 });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect((await call()).status).toBe(402);
     expect(consume).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

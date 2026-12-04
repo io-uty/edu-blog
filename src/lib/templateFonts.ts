@@ -60,3 +60,21 @@ export const TEMPLATE_FONTS: Record<string, string> = {
   "YdestreetL": B + "noonfonts_2110@1.0/YdestreetL.woff2",
   "establishRetrosans": B + "noonfonts_2112@1.0/establishRetrosansOTF.woff",
 };
+
+// 같은 글꼴의 다른 이름(TTF/OTF판 등, template12031312 덱에서 쓰는 이름)
+const ALIAS: Record<string, string> = {
+  GmarketSansTTFBold: "GmarketSansBold",
+  GmarketSansTTFMedium: "GmarketSansMedium",
+  GmarketSansTTFLight: "GmarketSansLight",
+  "HakgyoansimDunggeunmisoTTF-R": "HakgyoansimDunggeunmisoOTF-R",
+  "HakgyoansimDunggeunmisoTTF-B": "HakgyoansimDunggeunmisoOTF-B",
+  Jalnan: "JalnanGothic",
+  JalnanOTF: "JalnanGothic",
+  Cafe24SsurroundOTF: "Cafe24Ssurround",
+  NanumSquareB: "NanumSquareOTFB",
+  NanumSquareEB: "NanumSquareNeoTTF-dEb",
+  NanumSquareOTFEB: "NanumSquareNeoTTF-dEb",
+  NanumSquareR: "NanumSquareNeoTTF-bRg",
+  NanumSquareOTFR: "NanumSquareNeoTTF-bRg",
+};
+for (const [k, v] of Object.entries(ALIAS)) TEMPLATE_FONTS[k] = TEMPLATE_FONTS[v];
