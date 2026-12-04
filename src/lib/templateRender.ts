@@ -201,13 +201,56 @@ function fit(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, px: numb
   return { px, lines: wrap(text, fits).slice(0, max) };
 }
 
-function drawText(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, family: string | null, bold?: boolean, k = 1.25) {
+/**
+ * 글자 상자 둘레의 빈 곳(1080 기준 너비·높이). 템플릿 상자는 원래 예시 문구 크기라 문구가 길면 글자가 작아진다.
+ * 그래서 다른 글자 상자·그림에 닿기 전까지, 상자를 감싼 띠·카드 그림 안에서 옆(가운데 정렬은 양옆 같이)과 아래로 넓힌다.
+ */
+export function roomFor(layers: TplLayer[]): Map<number, { w: number; h: number }> {
+  const M = 60, GAP = 14;
+  const texts = layers.filter((l): l is TextLayer => l.type === "text");
+  const hits = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const inside = (a: Box, b: Box) => a.x >= b.x - 2 && a.y >= b.y - 2 && a.x + a.w <= b.x + b.w + 2 && a.y + a.h <= b.y + b.h + 2;
+  const out = new Map<number, { w: number; h: number }>();
+  for (const t of texts) {
+    const b = t.box;
+    if (b.rot) continue;
+    const imgs = layers.filter((l) => l.type === "image" && !(l.box.w >= 1000 && l.box.h >= 1000));
+    // 글자를 감싼 가장 작은 그림(띠·카드)이 넓힐 수 있는 한계, 나머지 그림·글자는 장애물
+    const frame = imgs.filter((l) => inside(b, l.box)).sort((p, q) => p.box.w * p.box.h - q.box.w * q.box.h)[0]?.box;
+    const L = frame ? frame.x + 20 : M, R = frame ? frame.x + frame.w - 20 : 1080 - M, B = frame ? frame.y + frame.h - 16 : 1080 - M;
+    // 상자 안에 걸친 작은 그림(띠 끝 화살표 등)은 글자가 덮지 않게 오히려 폭을 줄인다
+    const inner = imgs.filter((l) => hits(b, l.box) && !inside(b, l.box) && l.box.w < b.w * 0.5).map((l) => l.box);
+    const blocks = [...texts.filter((o) => o !== t).map((o) => o.box), ...imgs.filter((l) => !inside(b, l.box) && !hits(b, l.box)).map((l) => l.box)];
+    const cx = b.x + b.w / 2;
+    const row = blocks.filter((o) => o.y < b.y + b.h && o.y + o.h > b.y);
+    let left = Math.min(b.x, Math.max(L, ...row.filter((o) => o.x + o.w <= b.x).map((o) => o.x + o.w + GAP)));
+    let right = Math.max(b.x + b.w, Math.min(R, ...row.filter((o) => o.x >= b.x + b.w).map((o) => o.x - GAP)));
+    for (const o of inner) {
+      if (o.x + o.w / 2 >= cx) right = Math.min(right, o.x - GAP / 2);
+      else left = Math.max(left, o.x + o.w + GAP / 2);
+    }
+    if (t.align === "center") {
+      const half = Math.min(cx - left, right - cx);
+      [left, right] = [cx - half, cx + half];
+    } else left = b.x;
+    const w = inner.length ? Math.max(b.w * 0.5, Math.min(right - left, b.w * 1.8)) : Math.max(b.w, Math.min(right - left, b.w * 1.8));
+    const span = { x: t.align === "center" ? b.x + b.w / 2 - w / 2 : b.x, w };
+    const below = blocks.filter((o) => o.x < span.x + span.w && o.x + o.w > span.x && o.y >= b.y + b.h * 0.5);
+    const bottom = Math.min(B, b.y + Math.max(b.h * 2.2, b.h + 40), ...below.map((o) => o.y - GAP));
+    out.set(t.z, { w, h: Math.max(b.h, bottom - b.y) });
+  }
+  return out;
+}
+
+function drawText(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, family: string | null, bold?: boolean, k = 1.25, room?: { w: number; h: number }) {
   // 원본 글꼴 파일은 굵기가 이미 들어 있으니 그대로(사용자가 굵게를 고르면 굵게), 없으면 Pretendard 굵기로 흉내 낸다
   const font = (p: number) => (family ? `${bold ? "bold " : ""}${p}px ${family}, ${FONT}` : `${t.bold ? 800 : 500} ${p}px ${FONT}`);
-  // 여러 줄 상자는 t.px 가 크게 잡혀 있어, 원래 예시 문구가 상자에 들어가는 크기를 기준으로 삼고 짧은 문구는 1.5배까지만 키운다
+  // 여러 줄 상자는 t.px 가 크게 잡혀 있어, 원래 예시 문구가 상자에 들어가는 크기를 기준으로 삼는다. 짧은 문구는 템플릿 크기보다 20%까지 키운다
   const max = Math.max(12, t.px);
-  const design = t.raw ? Math.min(max, fit(ctx, t, t.raw, max, font).px * 1.5) : max;
-  const { px, lines } = fit(ctx, t, text, design, font, k);
+  const design = t.raw ? Math.min(max * 1.2, fit(ctx, t, t.raw, max, font).px * 1.5) : max;
+  // 줄 나누기·크기 맞추기는 둘레 빈 곳까지 쓰고, 위치는 원래 상자 기준(넘치면 아래로 이어진다)
+  const big = room ? { ...t, box: { ...t.box, w: room.w, h: room.h } } : t;
+  const { px, lines } = fit(ctx, big, text, design, font, k);
   ctx.font = font(px);
   ctx.fillStyle = t.color;
   ctx.textAlign = t.align;
@@ -215,7 +258,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextLayer, text: string, fam
   const lh = px * k;
   const top = t.box.y + Math.max(0, (t.box.h - lh * lines.length) / 2);
   const x = t.align === "center" ? t.box.x + t.box.w / 2 : t.box.x;
-  lines.forEach((l, i) => ctx.fillText(l, x, top + i * lh, t.box.w + 4));
+  lines.forEach((l, i) => ctx.fillText(l, x, top + i * lh, big.box.w + 4));
 }
 
 /** 그림을 상자에 맞춰 그린다(cover: 꽉 채우고 넘치는 곳 자름 / contain: 다 보이게) */
@@ -257,6 +300,7 @@ export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy, edits?:
   const layers = applyEdits(fixed, edits);
   const pics = await Promise.all(layers.map((l) => (l.type === "image" ? load(l.url) : Promise.resolve(null))));
   const families = await Promise.all(layers.map((l) => (l.type === "text" ? loadFont(l.font) : Promise.resolve(null))));
+  const rooms = roomFor(layers.filter((l) => l.type !== "text" || (edits?.layers?.[l.z]?.text ?? slots.get(l.z)))); // 빈 글자 자리는 막지 않는다
   layers.forEach((l, i) => {
     const e = allowed(l, edits?.layers?.[l.z]);
     const photo = l.type === "image" && e?.photo ? photos?.get(l.z) : undefined;
@@ -272,7 +316,7 @@ export async function renderTemplate(tpl: CardTemplate, copy: ImageCopy, edits?:
     }
     if (photo) drawFitted(ctx, photo, l.box, e?.fit ?? "cover", e?.radius);
     else if (l.type === "image") ctx.drawImage(e?.color ? tinted(pics[i]!, l.box, e.color) : pics[i]!, l.box.x, l.box.y, l.box.w, l.box.h);
-    else drawText(ctx, l, text!, families[i], e?.bold, e?.lh);
+    else drawText(ctx, l, text!, families[i], e?.bold, e?.lh, rooms.get(l.z));
     ctx.restore();
   });
   return cv;

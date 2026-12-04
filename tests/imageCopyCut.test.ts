@@ -30,3 +30,22 @@ describe("템플릿 글자 자리 채우기", () => {
     expect([m.get(2), m.get(3), m.get(4)]).toEqual(["", "첫째", "둘째"]);
   });
 });
+
+describe("글자 상자 둘레 빈 곳", () => {
+  const txt = (z: number, box: { x: number; y: number; w: number; h: number }, align: "left" | "center" = "center"): TplLayer => ({ z, type: "text", box, px: 40, color: "#000", bold: false, align, role: "body", idx: 0 });
+  it("가운데 정렬은 양옆으로 같이, 아래는 다음 글자 상자 전까지 넓힌다", async () => {
+    const { roomFor } = await import("@/lib/templateRender");
+    const r = roomFor([txt(1, { x: 440, y: 100, w: 200, h: 50 }), txt(2, { x: 140, y: 300, w: 800, h: 50 })]).get(1)!;
+    expect(r.w).toBe(360); // 1.8배까지
+    expect(r.h).toBe(110); // 2.2배까지(다음 상자 286 보다 위)
+  });
+  it("감싼 띠 그림 밖으로는 넓히지 않고, 아래 그림에서 멈춘다", async () => {
+    const { roomFor } = await import("@/lib/templateRender");
+    const band: TplLayer = { z: 0, type: "image", url: "u", box: { x: 400, y: 80, w: 280, h: 100 } };
+    const pic: TplLayer = { z: 3, type: "image", url: "u", box: { x: 300, y: 400, w: 500, h: 300 } };
+    const a = roomFor([band, txt(1, { x: 460, y: 100, w: 160, h: 50 })]).get(1)!;
+    expect(a.w).toBe(240); // 띠 안쪽 여백 20
+    const b = roomFor([pic, txt(1, { x: 340, y: 300, w: 400, h: 60 }, "left")]).get(1)!;
+    expect(b.h).toBe(86); // 400 - 14 - 300
+  });
+});
