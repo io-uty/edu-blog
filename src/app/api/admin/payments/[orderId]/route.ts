@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
  *  - cancel : 주문을 취소한다
  */
 export async function POST(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
-  const a = await requireAdmin();
+  const a = await requireAdmin(req);
   if (!a.ok) return a.res;
   if (!sameOrigin(req)) return Response.json({ error: "허용되지 않은 요청입니다." }, { status: 403 });
   const { orderId } = await params;
@@ -23,13 +23,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
 
   if (p.data.action === "cancel") {
     await db.from("payments").update({ status: "canceled", confirmed_by: `admin:${a.user.email}` }).eq("order_id", orderId).eq("status", "pending");
-    await audit(a.user.email, "cancel_order", orderId, { amount: pay.amount });
+    await audit(a.user, "cancel_order", orderId, { amount: pay.amount });
     return Response.json({ ok: true });
   }
   const txId = p.data.txId ?? `manual:${orderId}`;
   const r = await confirmOrder(orderId, `admin:${a.user.email}`, txId);
   if (!r.ok) return Response.json({ error: r.error }, { status: 500 });
   if (p.data.txId) await db.from("deposit_events").update({ status: "resolved", order_id: orderId }).eq("tx_id", p.data.txId).in("status", ["unmatched", "ambiguous"]);
-  await audit(a.user.email, "confirm_deposit", orderId, { amount: pay.amount, plan: pay.plan_id, txId });
+  await audit(a.user, "confirm_deposit", orderId, { amount: pay.amount, plan: pay.plan_id, txId });
   return Response.json({ ok: true });
 }

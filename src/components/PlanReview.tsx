@@ -71,7 +71,7 @@ export default function PlanReview({
 
   if (!plan)
     return (
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[13px]">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[14px]">
         <span className="text-sub">선택한 주제: <b className="text-ink">{rec.title}</b></span>
         <button type="button" className="btn btn-sm btn-primary" disabled={loading || busy} onClick={create}>
           {loading ? <Loader2 size={14} className="animate-spin" /> : null} 기획안 만들기
@@ -87,7 +87,7 @@ export default function PlanReview({
   const official = plan.evidence.facts; // 서버가 DB(교육과정 원문·NEIS)에서 모은 것만 들어 있다
 
   return (
-    <section className="mt-4 w-full rounded-2xl bg-white/90 p-4 text-[13px] ring-1 ring-line" aria-label="콘텐츠 기획안">
+    <section className="mt-4 w-full rounded-2xl bg-white/90 p-4 text-[14px] ring-1 ring-line" aria-label="콘텐츠 기획안">
       <p className="text-[15px] font-semibold">콘텐츠 기획안</p>
       <p className="text-xs text-sub">확인하고 고친 뒤 글을 만드세요. 아래 공식 근거 밖의 제도·일정·수치는 글에 쓰지 않습니다.</p>
 
@@ -110,7 +110,7 @@ export default function PlanReview({
       <ul className="space-y-1">
         {o.education_points.map((p, i) => (
           <li key={i} className="flex items-start gap-2">
-            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] ${p.ref === "일반" ? "bg-bg2 text-sub" : "bg-[#e7f5ec] text-ok"}`}>{p.ref === "일반" ? "일반 학습 조언" : `공식 근거 ${p.ref}`}</span>
+            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[13px] ${p.ref === "일반" ? "bg-bg2 text-sub" : "bg-ok-soft text-ok"}`}>{p.ref === "일반" ? "일반 학습 조언" : `공식 근거 ${p.ref}`}</span>
             <span>{p.point}</span>
           </li>
         ))}

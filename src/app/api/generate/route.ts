@@ -10,6 +10,7 @@ import { checkQuality } from "@/lib/quality";
 import { renderHtml, renderPlainText } from "@/lib/render";
 import { verticalOf } from "@/lib/prompt/verticals";
 import { getCtx } from "@/lib/requestCtx";
+import { requireFeature } from "@/lib/entitlements";
 import { docToRow } from "@/lib/tenantDb";
 import { consume, logEvent, refund, saveLlmCalls } from "@/lib/usage";
 import { randomUUID } from "node:crypto";
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   const got = await getCtx(parsed.data, { recent: true });
   if (!got.ok) return got.res;
   const { ctx, session } = got;
+  const gate = await requireFeature(session, "ai_blog");
+  if (gate) return gate;
 
   // 기획안 경로: 이 학원의 승인된 기획안과 그때 모은 근거 스냅숏을 쓴다(RLS 로 다른 학원 기획안은 보이지 않음)
   let planned: { id: string; out: z.infer<typeof PlanOutSchema>; evidence: Evidence; memo: string | null } | null = null;
@@ -64,7 +67,7 @@ export async function POST(req: Request) {
         return Response.json(
           {
             code: "QUOTA_EXCEEDED",
-            error: "무료 체험(또는 생성권)을 모두 사용했습니다. 생성권을 구매하면 계속 만들 수 있습니다.",
+            error: "이번 이용 기간의 글 생성 한도를 모두 사용했습니다. 다음 결제일에 초기화되며, PLUS 로 바꾸면 더 만들 수 있어요.",
             used: r.used,
             limit: r.usage_limit,
           },

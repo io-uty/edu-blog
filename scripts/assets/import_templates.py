@@ -65,13 +65,16 @@ def roles(texts):
 
 
 def main():
-    uploaded, rows, skipped = {}, [], 0
+    uploaded, rows, skipped, inactive = {}, [], 0, []
     font_cache = {}
     for deck in sorted(os.listdir(ROOT)):
         dp = os.path.join(ROOT, deck, "deck.json")
         if not os.path.exists(dp):
             continue
-        for s in json.load(open(dp))["slides"]:
+        meta = json.load(open(dp))
+        if meta.get("active") is False:  # pptx_layers.py 가 공부와 관계없다고 표시한 덱
+            inactive.append(deck)
+        for s in meta["slides"]:
             sdir = os.path.join(ROOT, deck, f"slide-{s['n']:02d}")
             lp = os.path.join(sdir, "layers.json")
             if not os.path.exists(lp):
@@ -90,7 +93,7 @@ def main():
                 texts.append({
                     "z": l["z"], "type": "text", "box": b, "raw": raw.strip(), "pt": max(r["size_pt"] for r in runs),
                     "px": round(b["h"] / lines * 0.78, 1), "color": runs[0]["color"], "bold": bool(BOLD.search(runs[0]["font"] or "")),
-                    "align": "center" if abs(b["x"] + b["w"] / 2 - 540) < 30 else "left",
+                    "align": "center" if abs(b["x"] + b["w"] / 2 - 540) < 30 else "left", "font": runs[0]["font"] or "",
                 })
             if len(texts) > MAX_TEXTS or not texts:
                 skipped += 1
@@ -115,7 +118,7 @@ def main():
                     t = next((t for t in texts if t["z"] == l["z"]), None)
                     if not t:
                         continue
-                    out_layers.append({k: t[k] for k in ("z", "type", "box", "px", "color", "bold", "align", "role", "idx")})
+                    out_layers.append({k: t[k] for k in ("z", "type", "box", "px", "color", "bold", "align", "role", "idx", "font", "raw")})
                     # 미리보기에는 원래 문구를 비슷한 글꼴로 그린다
                     size = max(8, int(t["px"]))
                     f = font_cache.setdefault(size, ImageFont.truetype(FONT, size, index=6 if t["bold"] else 2))
@@ -134,7 +137,10 @@ def main():
         return
     for i in range(0, len(rows), 50):
         req("POST", "/rest/v1/card_templates?on_conflict=id", json.dumps(rows[i:i + 50]).encode(), {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
-    print("저장 완료")
+    if inactive:
+        decks = ",".join(urllib.parse.quote(f'"{d}"') for d in inactive)
+        req("PATCH", f"/rest/v1/card_templates?deck=in.({decks})", json.dumps({"is_active": False}).encode(), {"Content-Type": "application/json", "Prefer": "return=minimal"})
+    print(f"저장 완료(비활성 덱 {len(inactive)}개)")
 
 
 if __name__ == "__main__":

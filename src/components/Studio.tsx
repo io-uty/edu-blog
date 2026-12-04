@@ -15,6 +15,8 @@ import { EMPTY_TENANT, displayName, localTenantRepository, type TenantProfile } 
 import {
   loadDocs,
   newId,
+  dropTextEdits,
+  isEdited,
   saveDocs,
   type DocRecord,
   type ImageItem,
@@ -22,7 +24,10 @@ import {
 import OnboardingView from "./OnboardingView";
 import Logo from "./Logo";
 import Paywall from "./Paywall";
-import { contentLeft, type PaymentInfo, type PlanInfo, type UsageInfo } from "@/lib/billingTypes";
+import { contentLeft, type UsageInfo } from "@/lib/billingTypes";
+import BillingView from "./BillingView";
+import HomeView from "./HomeView";
+import ConsentGate from "./ConsentGate";
 import ComposeView, { type Form, type StageState } from "./ComposeView";
 import EditorView, { type SaveState } from "./EditorView";
 import { imageFileName, renderFile, saveBlob } from "./exporter";
@@ -32,12 +37,14 @@ import PublishView from "./PublishView";
 import SettingsView from "./SettingsView";
 import Sidebar, { type ApiState } from "./Sidebar";
 import { illustrationKey } from "./useRendered";
-import { getPhoto, listPhotoIds, pickPhoto } from "@/lib/photos";
+import { getPhoto, listPhotoIds, pickPhoto, shrinkFile } from "@/lib/photos";
 import { MAX_RECENT, postExcerpt } from "@/lib/prompt/tenant";
 import { autoLayout, normalizeLayout } from "@/lib/imageRender";
-import { useLock } from "@/lib/useLock";
+import { assignLine, deckOf, hasHiddenTemplate, layerPhotoKey, lineOf, loadTemplates, pickLine } from "@/lib/templateRender";
 
 export type Route =
+  | { name: "home" }
+  | { name: "billing" }
   | { name: "compose" }
   | { name: "list" }
   | { name: "settings" }
@@ -47,10 +54,10 @@ export type Route =
 
 function parseHash(h: string): Route {
   const [name, id] = h.replace(/^#\/?/, "").split("/");
-  if (name === "list" || name === "settings" || name === "onboarding") return { name };
+  if (name === "list" || name === "settings" || name === "onboarding" || name === "billing" || name === "compose") return { name };
   if (name === "brand") return { name: "settings" };
   if ((name === "edit" || name === "publish") && id) return { name, id };
-  return { name: "compose" };
+  return { name: "home" };
 }
 const toHash = (r: Route) => "#/" + ("id" in r ? `${r.name}/${r.id}` : r.name);
 
@@ -68,7 +75,7 @@ const allTargets = (d: Draft): ImageTarget[] => [
 ];
 
 export default function Studio() {
-  const [route, setRoute] = useState<Route>({ name: "compose" });
+  const [route, setRoute] = useState<Route>({ name: "home" });
   // 학원 사진 보관함에 사진이 있는지(설정에서 바꿀 수 있으니 화면이 바뀔 때마다 다시 확인)
   const [hasPhotos, setHasPhotos] = useState(false);
   useEffect(() => {
@@ -90,7 +97,6 @@ export default function Studio() {
   const [picked, setPicked] = useState<Recommendation | null>(null);
   const planRef = useRef<string | null>(null); // 승인한 기획안(있으면 DB 근거로 본문 1회 생성)
   const [busy, setBusy] = useState(false);
-  const [runBuy] = useLock();
   const [stages, setStages] = useState<StageState>(IDLE);
   const [genError, setGenError] = useState<string | null>(null);
   const cache = useRef<{ analysis?: Analysis; plan?: Plan }>({});
@@ -129,13 +135,25 @@ export default function Studio() {
   const persisted = useRef(new Map<string, DocRecord>()); // 서버에 마지막으로 저장한 문서
   const settingsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const [billing, setBilling] = useState<{ usage: UsageInfo | null; plans: PlanInfo[]; payment?: PaymentInfo } | null>(null);
+  const [billing, setBilling] = useState<{ usage: UsageInfo | null } | null>(null);
+  const [needsConsent, setNeedsConsent] = useState(false);
+  // 공지·점검 안내(관리자 설정)
+  const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null);
+  useEffect(() => {
+    fetch("/api/public-settings")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.maintenance?.on) setNotice({ text: j.maintenance.message || "서비스 점검 중입니다. 새 글 만들기가 잠시 멈춥니다.", warn: true });
+        else if (j.notice?.on && j.notice.text) setNotice({ text: j.notice.text, warn: j.notice.level === "warn" });
+      })
+      .catch(() => undefined);
+  }, []);
   const [quotaHit, setQuotaHit] = useState(false);
   const loadUsage = useCallback(async () => {
     const r = await fetch("/api/usage", { cache: "no-store" }).catch(() => null);
     const j = await r?.json().catch(() => null);
     if (j?.mode === "cloud") {
-      setBilling({ usage: j.usage ?? null, plans: j.plans ?? [], payment: j.payment });
+      setBilling({ usage: j.usage ?? null });
       setQuotaHit(false);
     }
   }, []);
@@ -152,7 +170,7 @@ export default function Studio() {
 
   useEffect(() => {
     (async () => {
-      let me: { mode?: string; user?: { email: string }; tenantId?: string; tenants?: { id: string; name: string }[]; tenant?: TenantProfile | null; settings?: Settings | null } | null = null;
+      let me: { mode?: string; needsConsent?: boolean; user?: { email: string }; tenantId?: string; tenants?: { id: string; name: string }[]; tenant?: TenantProfile | null; settings?: Settings | null } | null = null;
       try {
         const r = await fetch("/api/me", { cache: "no-store" });
         if (r.status === 401) {
@@ -165,6 +183,7 @@ export default function Studio() {
       }
       if (me?.mode === "cloud" && me.user) {
         setCloud({ email: me.user.email, tenantId: me.tenantId ?? null });
+        setNeedsConsent(!!me.needsConsent);
         setTenants(me.tenants ?? []);
         if (me.tenant && me.tenantId) {
           setTenant(me.tenant);
@@ -206,7 +225,13 @@ export default function Studio() {
             const r = await fetch(`/api/projects/${d.id}`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title: d.draft.title, draft: d.draft, plan: d.plan, images: d.images ?? [] }),
+              body: JSON.stringify({
+                title: d.draft.title,
+                draft: d.draft,
+                plan: d.plan,
+                images: d.images ?? [],
+                ...(d.original && !persisted.current.get(d.id)?.original ? { original: d.original } : {}),
+              }),
             });
             if (!r.ok) throw new Error(String(r.status));
             persisted.current.set(d.id, d);
@@ -298,6 +323,29 @@ export default function Studio() {
     [mutateDocs],
   );
 
+  /**
+   * 글의 이미지를 한 라인(덱)의 템플릿으로 맞춘다.
+   * deck 없음: 라인은 그대로 두고 아직 템플릿이 없는 이미지만 채운다 / null: 블로그 기본 라인 → 없으면 글에 맞는 라인을 자동으로 / 문자열: 그 라인("none"=기본 디자인)으로 모두 다시.
+   * pin: 사용자가 직접 고른 슬라이드(그 이미지는 그대로 두고 나머지를 같은 라인으로).
+   */
+  const applyLine = useCallback(
+    async (docId: string, deck?: string | null, pin?: { id: string; templateId: string }) => {
+      const templates = await loadTemplates();
+      if (!templates.length) return;
+      const ids = new Set(templates.map((t) => t.id));
+      const def = deckOf(settings.image.templateId);
+      const active = def && templates.some((t) => t.deck === def) ? def : null; // 숨긴 덱이 기본값이면 쓰지 않는다
+      patchImages(docId, (imgs) => {
+        // 운영자가 숨긴 템플릿을 쓰던 글은 쓸 수 있는 라인으로 다시 맞춘다(그대로 두면 조용히 기본 디자인으로 그려진다)
+        const reset = deck !== undefined || hasHiddenTemplate(imgs, ids);
+        const base = reset ? imgs.map((i) => ({ ...i, templateId: pin?.id === i.id ? pin.templateId : undefined })) : imgs;
+        const d = !reset ? lineOf(imgs) : (deck ?? active ?? pickLine(base, templates));
+        return d ? assignLine(base, templates, d) : imgs;
+      });
+    },
+    [patchImages, settings.image.templateId],
+  );
+
   /** 지정한 자리의 이미지 문구를 (다시) 만든다. 다른 이미지는 건드리지 않는다. */
   const requestCopy = useCallback(
     async (docId: string, targets: ImageTarget[], draftOverride?: Draft, meta?: { topic: string; contentType: string }, auto = false): Promise<string | null> => {
@@ -326,11 +374,12 @@ export default function Studio() {
           const next = [...imgs];
           for (const g of got) {
             const i = next.findIndex((x) => targetKey(x) === targetKey(g));
-            if (i >= 0) next[i] = { ...next[i], copy: g.copy, updatedAt: Date.now() };
+            if (i >= 0) next[i] = { ...next[i], copy: g.copy, edits: dropTextEdits(next[i].edits), updatedAt: Date.now() };
             else next.push({ id: newId(), kind: g.kind, sectionIndex: g.sectionIndex, copy: g.copy, illustration: "none", updatedAt: Date.now() });
           }
           return next;
         });
+        await applyLine(docId); // 새로 생긴 이미지도 글의 라인을 따른다
         return null;
       } catch {
         return "서버에 연결하지 못했습니다.";
@@ -338,7 +387,7 @@ export default function Studio() {
         targets.forEach((t) => setBusyKey(copyBusyKey(t), false));
       }
     },
-    [patchImages, settings.brand, tenant],
+    [applyLine, patchImages, settings.brand, tenant],
   );
 
   const illustrate = useCallback(
@@ -389,14 +438,33 @@ export default function Studio() {
     illustrationEnabled: api.illustration || hasPhotos,
     aiEnabled: true,
     regenerate: async (t) => {
+      const cur = (doc.images ?? []).find((x) => targetKey(x) === targetKey(t));
+      if (cur && isEdited(cur, doc.original) && !window.confirm("이 이미지에 직접 고친 문구가 있습니다. AI 문구를 새로 만들면 고친 문구가 바뀝니다(색·위치·크기 수정은 남습니다). 계속할까요?")) return;
       const err = await requestCopy(doc.id, [{ kind: t.kind, sectionIndex: t.sectionIndex }]);
       if (err) notify(err);
     },
     illustrate: (id) => illustrate(doc.id, id),
     update: (id, patch) => patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, ...patch, updatedAt: Date.now() } : x))),
+    setLine: (deck, pin) => applyLine(doc.id, deck, pin),
     remove: (id) => {
+      const it = (doc.images ?? []).find((x) => x.id === id);
       patchImages(doc.id, (imgs) => imgs.filter((x) => x.id !== id));
       idbDel(illustrationKey(id));
+      Object.entries(it?.edits ?? {}).forEach(([tid, e]) => Object.keys(e.layers ?? {}).forEach((z) => idbDel(layerPhotoKey(id, tid, Number(z)))));
+    },
+    upload: async (id, file) => {
+      // 이미지 생성 API 를 부르지 않고 올린 사진을 그대로 쓴다
+      const url = await shrinkFile(file, 1080).catch(() => null);
+      if (!url || !(await idbSet(illustrationKey(id), url))) return notify("사진을 넣지 못했습니다. 다른 파일로 시도해 주세요.");
+      patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, illustration: "ready", photoId: undefined, assetId: undefined, updatedAt: Date.now() } : x)));
+    },
+    uploadLayer: async (id, tplId, z, file) => {
+      const url = await shrinkFile(file, 1080).catch(() => null);
+      if (!url || !(await idbSet(layerPhotoKey(id, tplId, z), url))) {
+        notify("사진을 넣지 못했습니다. 다른 파일로 시도해 주세요.");
+        return false;
+      }
+      return true;
     },
     removeIllustration: (id) => {
       patchImages(doc.id, (imgs) => imgs.map((x) => (x.id === id ? { ...x, illustration: "none", assetId: undefined, updatedAt: Date.now() } : x)));
@@ -567,9 +635,13 @@ export default function Studio() {
         const err = imageTags
           ? await placeImages(doc, imageTags)
           : await requestCopy(doc.id, allTargets(doc.draft), doc.draft, { topic: doc.topic, contentType: doc.contentType }, true);
+        if (!err) await applyLine(doc.id, null); // 글에 맞는 템플릿 라인을 자동으로 고른다
         setStages((s) => ({ ...s, images: err ? "error" : "done" }));
         if (err) notify(`글은 저장되었습니다. 이미지는 편집 화면에서 다시 만들어 주세요. (${err})`);
       }
+      // AI 최초 생성본(본문 + 이미지)을 편집본과 따로 남긴다. 이후 편집이 덮어쓰지 않는다.
+      const createdId = doc.id;
+      mutateDocs((ds) => ds.map((d) => (d.id === createdId && !d.original ? { ...d, original: { draft: d.draft, images: d.images ?? [], at: Date.now() } } : d)));
       setBusy(false);
       if (cloud) loadUsage();
       setForm((f) => ({ ...f, topic: "" }));
@@ -608,7 +680,24 @@ export default function Studio() {
     [mutateDocs],
   );
 
+  const onRestore = useCallback(
+    (id: string, draft: Draft, images: ImageItem[]) =>
+      mutateDocs((ds) => ds.map((d) => (d.id === id ? { ...d, draft, images, title: draft.title, updatedAt: Date.now() } : d))),
+    [mutateDocs],
+  );
+
   const doc = "id" in route ? docs.find((d) => d.id === route.id) : undefined;
+
+  // 글을 열 때 한 번: 숨긴 템플릿을 쓰던 이미지가 있으면 라인을 다시 고른다(멀쩡한 글은 건드리지 않는다)
+  const relined = useRef(new Set<string>());
+  useEffect(() => {
+    if (!doc?.images?.length || relined.current.has(doc.id)) return;
+    relined.current.add(doc.id);
+    const { id, images } = doc;
+    loadTemplates().then((ts) => {
+      if (ts.length && hasHiddenTemplate(images, new Set(ts.map((t) => t.id)))) applyLine(id);
+    });
+  }, [doc, applyLine]);
   const derived = useMemo(() => (doc ? derive(doc, settings, tenant?.prohibited ?? [], tenant ? displayName(tenant) : "") : null), [doc, settings, tenant]);
 
   // ---------- 학원(테넌트) ----------
@@ -666,9 +755,15 @@ export default function Studio() {
       if (!localTenantRepository.save(t)) return notify("학원 정보를 저장하지 못했습니다. 브라우저 저장공간을 확인해 주세요.");
       updateSettings(nextSettings);
     }
+    const first = !tenant?.onboardedAt;
     setTenant(t);
-    notify(tenant?.onboardedAt ? "학원 정보를 저장했습니다" : "학원 정보를 등록했습니다. 첫 글을 만들어 보세요.");
-    go({ name: "compose" });
+    // 처음 등록한 클라우드 계정은 요금제 선택(무료 체험)으로, 그 외에는 글쓰기로
+    if (first && cloud) {
+      notify("학원 정보를 등록했습니다. 요금제를 고르고 7일 무료 체험을 시작하세요.");
+      return go({ name: "billing" });
+    }
+    notify(first ? "학원 정보를 등록했습니다. 첫 글을 만들어 보세요." : "학원 정보를 저장했습니다");
+    go({ name: first ? "compose" : "home" });
   }
 
   async function switchTenant(id: string) {
@@ -682,19 +777,6 @@ export default function Studio() {
   const track = useCallback((type: string, plan?: string, kind?: string) => {
     fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, plan, kind }) }).catch(() => undefined);
   }, []);
-
-  const buyPlan = (planId: string) =>
-    runBuy(async () => {
-      track("purchase_clicked", planId);
-      const r = await fetch("/api/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId }),
-      }).catch(() => null);
-      const j = await r?.json().catch(() => ({}));
-      if (!r?.ok || !j.checkoutUrl) return notify(j?.error || "결제를 시작하지 못했습니다.");
-      window.location.href = j.checkoutUrl;
-    });
 
   /** 사용자가 직접 확인한 발행 표시(네이버 공식 연동이 아니므로 자동 판정하지 않음) */
   async function confirmPublished(id: string, on: boolean) {
@@ -743,6 +825,8 @@ export default function Studio() {
         </div>
       </div>
     );
+  } else if (needsConsent && cloud) {
+    view = <ConsentGate onDone={() => setNeedsConsent(false)} />;
   } else if (adding && cloud) {
     view = (
       <OnboardingView
@@ -769,7 +853,11 @@ export default function Studio() {
       />
     );
   } else if (route.name === "compose" && cloud && !busy && (quotaHit || (billing && contentLeft(billing.usage) === 0))) {
-    view = <Paywall usage={billing?.usage ?? null} plans={billing?.plans ?? []} payment={billing?.payment} onBuy={buyPlan} onSeen={() => track("pricing_viewed")} />;
+    view = <Paywall usage={billing?.usage ?? null} onGo={() => go({ name: "billing" })} onSeen={() => track("pricing_viewed")} />;
+  } else if (route.name === "home" || (route.name === "billing" && !cloud)) {
+    view = <HomeView docs={docs} usage={billing?.usage ?? null} cloud={!!cloud} tenantName={tenant?.onboardedAt ? displayName(tenant) : ""} go={go} />;
+  } else if (route.name === "billing" && cloud) {
+    view = <BillingView notify={notify} onChanged={loadUsage} />;
   } else if (route.name === "compose") {
     const u = billing?.usage;
     const left = contentLeft(u ?? null);
@@ -778,10 +866,10 @@ export default function Studio() {
         usageLabel={
           cloud && u?.plan
             ? u.plan.isTrial
-              ? `무료 체험 ${left}회 남음`
+              ? `무료 체험 · 이번 기간 ${left === Infinity ? "무제한" : `${left}편 남음`}`
               : u.content.limit === null
                 ? `${u.plan.name} 이용 중`
-                : `생성권 ${left}개 남음`
+                : `${u.plan.name} · 이번 기간 ${left}편 남음`
             : undefined
         }
         form={form}
@@ -862,6 +950,7 @@ export default function Studio() {
         openImage={openImage}
         onCloseImage={() => setOpenImage(null)}
         onChange={(d) => onDraftChange(doc.id, d)}
+        onRestore={(draft, images) => onRestore(doc.id, draft, images)}
         onPublish={() => go({ name: "publish", id: doc.id })}
       />
     );
@@ -939,6 +1028,11 @@ export default function Studio() {
             >
               가져오지 않기
             </button>
+          </div>
+        )}
+        {notice && (
+          <div role="status" className={`border-b px-5 py-2 text-[14px] md:px-8 ${notice.warn ? "border-warn/30 bg-warn/10 text-ink" : "border-line bg-bg2"}`}>
+            {notice.text}
           </div>
         )}
         {view}

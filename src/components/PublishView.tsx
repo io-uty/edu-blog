@@ -86,7 +86,7 @@ function Step({
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-semibold">{title}</p>
-        {desc && <p className="mt-0.5 text-[13px] leading-5 text-sub">{desc}</p>}
+        {desc && <p className="mt-0.5 text-[14px] leading-5 text-sub">{desc}</p>}
         {children && <div className="mt-2.5 space-y-2">{children}</div>}
       </div>
     </li>
@@ -126,7 +126,7 @@ export default function PublishView({
   const [ext, setExt] = useState(false);
   const [sending, setSending] = useState(false);
   const [installable, setInstallable] = useState(false);
-  const [hideInstall, setHideInstall] = useState(false); // "나중에"를 누르면 큰 카드 대신 한 줄 링크만 남긴다
+  const [guide, setGuide] = useState(false); // 확장 없이 "한 번에 보내기"를 누르면 설치 안내 창을 띄운다
   const extRef = useRef(false);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
@@ -138,9 +138,6 @@ export default function PublishView({
       setExt(true);
     }
     setInstallable(!!EXTENSION_URL && canInstallExtension());
-    try {
-      setHideInstall(localStorage.getItem("bbolog.hideExtInstall") === "1");
-    } catch {}
     const on = (e: MessageEvent) => {
       if (e.source !== window || e.data?.source !== "bbolog-extension" || e.data.type !== "ready") return;
       // 이 화면을 연 채로 스토어에서 설치하고 돌아온 경우: 새로고침 없이 켜졌음을 알려 준다
@@ -303,7 +300,7 @@ export default function PublishView({
           </button>
         }
       />
-      <StepBar current={2} />
+      <StepBar current={2} next="오른쪽 버튼으로 네이버 글쓰기에 보내고 발행하세요. 이 화면으로 돌아오면 완료 표시를 도와드려요." />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <div className="min-w-0 flex-1 lg:overflow-y-auto">
           <div className="mx-auto max-w-[760px] px-5 py-8 md:px-10">
@@ -315,58 +312,26 @@ export default function PublishView({
         </div>
 
         <aside className="order-first w-full shrink-0 border-b border-line lg:order-none lg:w-[380px] lg:overflow-y-auto lg:border-b-0 lg:border-l">
-          {ext ? (
+          {(ext || installable) && (
             <div className="border-b border-line px-5 py-4">
-              <button className="btn btn-primary h-12 w-full text-[15px]" disabled={sending} onClick={sendToNaver}>
+              <button
+                className="btn btn-primary h-12 w-full text-[15px]"
+                disabled={sending}
+                onClick={() => {
+                  if (ext) return sendToNaver();
+                  setGuide(true);
+                  track("extension_guide_opened");
+                }}
+              >
                 {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 {sending ? "이미지 준비 중…" : "네이버로 한 번에 보내기"}
               </button>
-              <p className="mt-2 text-[12px] leading-5 text-sub">
-                화면 오른쪽에 네이버 글쓰기 창이 열리고 제목/본문/이미지가 자동으로 들어갑니다. 발행은 직접 눌러 주세요. 안 되면 아래 “직접 옮기려면”을 펼쳐 주세요.
+              <p className="mt-2 text-[14px] leading-5 text-sub">
+                {ext
+                  ? "화면 오른쪽에 네이버 글쓰기 창이 열리고 제목/본문/이미지가 자동으로 들어갑니다. 발행은 직접 눌러 주세요. 안 되면 아래 “직접 옮기려면”을 펼쳐 주세요."
+                  : "처음 한 번만 무료 확장 프로그램을 추가하면, 다음부터는 버튼 하나로 네이버 글쓰기에 들어갑니다."}
               </p>
             </div>
-          ) : (
-            installable &&
-            (hideInstall ? (
-              <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 text-[13px] text-sub">
-                <span>확장을 추가하면 한 번에 보낼 수 있어요</span>
-                <a className="shrink-0 font-semibold text-brand-dark hover:underline" href={EXTENSION_URL} target="_blank" rel="noreferrer" onClick={() => track("extension_install_clicked", "link")}>
-                  추가하기
-                </a>
-              </div>
-            ) : (
-              <div className="border-b border-line px-5 py-4">
-                <div className="rounded-xl border border-[#f6d9c2] bg-brand-soft p-4">
-                  <p className="text-[15px] font-semibold">복사/붙여넣기 없이 한 번에</p>
-                  <p className="mt-1 text-[13px] leading-5 text-[#6b4a35]">
-                    뚝딱 확장 프로그램을 추가하면 버튼 하나로 제목/본문/이미지가 네이버 글쓰기에 바로 들어갑니다.
-                  </p>
-                  <a
-                    className="btn mt-3 w-full"
-                    href={EXTENSION_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => track("extension_install_clicked")}
-                  >
-                    <Puzzle size={15} /> Chrome에 추가
-                  </a>
-                  <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-[#6b4a35]">
-                    <span>무료 / 추가하고 이 탭으로 돌아오면 바로 켜집니다</span>
-                    <button
-                      className="shrink-0 underline underline-offset-2 hover:text-ink"
-                      onClick={() => {
-                        setHideInstall(true);
-                        try {
-                          localStorage.setItem("bbolog.hideExtInstall", "1");
-                        } catch {}
-                      }}
-                    >
-                      나중에
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
           )}
           {ext ? (
             <details className="group">
@@ -448,7 +413,7 @@ export default function PublishView({
                 title="해시태그 확인"
                 desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
               >
-                <p className="text-[13px] leading-6">{tags}</p>
+                <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
                   <Copy size={14} /> 태그 복사
                 </button>
@@ -466,7 +431,7 @@ export default function PublishView({
               >
                 {published ? (
                   <>
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[14px]">
                       <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소
@@ -489,7 +454,7 @@ export default function PublishView({
             <>
             <div className="border-b border-line px-5 py-4">
               <p className="text-[15px] font-semibold">이 순서대로 옮기세요</p>
-              <p className="mt-0.5 text-[13px] text-sub">버튼을 누른 단계에는 완료 표시가 붙습니다.</p>
+              <p className="mt-0.5 text-[14px] text-sub">버튼을 누른 단계에는 완료 표시가 붙습니다.</p>
             </div>
             <ol>
               <Step n={1} done={!!done.open} title="네이버 글쓰기 화면 열기" desc="새 탭에서 네이버 블로그 글쓰기가 열립니다. 로그인이 필요할 수 있어요.">
@@ -565,7 +530,7 @@ export default function PublishView({
                 title="해시태그 확인"
                 desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
               >
-                <p className="text-[13px] leading-6">{tags}</p>
+                <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
                   <Copy size={14} /> 태그 복사
                 </button>
@@ -583,7 +548,7 @@ export default function PublishView({
               >
                 {published ? (
                   <>
-                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <div className="flex items-center justify-between gap-2 text-[14px]">
                       <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소
@@ -611,6 +576,74 @@ export default function PublishView({
           </section>
         </aside>
       </div>
+
+      {guide && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ext-title"
+          onMouseDown={(e) => e.target === e.currentTarget && setGuide(false)}
+        >
+          <div className="w-full max-w-[420px] rounded-2xl bg-white p-6 shadow-xl">
+            {ext ? (
+              // 스토어에서 추가하고 이 탭으로 돌아오면 ready 메시지로 바로 이 화면이 된다
+              <div className="text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ok text-white">
+                  <Check size={24} />
+                </span>
+                <p id="ext-title" className="mt-3 text-[18px] font-bold">연결됐어요!</p>
+                <p className="mt-1.5 text-[14px] text-sub">이제 버튼 한 번으로 네이버 글쓰기에 제목/본문/이미지가 들어갑니다.</p>
+                <button
+                  className="btn btn-primary mt-5 h-12 w-full text-[15px]"
+                  autoFocus
+                  onClick={() => {
+                    setGuide(false);
+                    sendToNaver();
+                  }}
+                >
+                  <Send size={16} /> 지금 네이버로 보내기
+                </button>
+              </div>
+            ) : (
+              <>
+                <p id="ext-title" className="text-[18px] font-bold">처음 한 번만 준비가 필요해요</p>
+                <p className="mt-1.5 text-[14px] leading-5 text-sub">
+                  네이버에 글을 자동으로 넣으려면 무료 크롬 확장 프로그램 “뚝딱 - 네이버 블로그로 보내기”가 필요합니다. 1분이면 끝나요.
+                </p>
+                <ol className="mt-4 space-y-3 rounded-xl bg-bg2 p-4 text-[14px] leading-5">
+                  {[
+                    <>아래 <b>Chrome 웹 스토어 열기</b>를 누르세요. 새 탭이 열려요.</>,
+                    <>열린 탭에서 <b>Chrome에 추가</b> → <b>확장 프로그램 추가</b>를 누르세요.</>,
+                    <><b>이 탭으로 돌아오면</b> 자동으로 연결돼요. 새로고침은 필요 없어요.</>,
+                  ].map((t, i) => (
+                    <li key={i} className="flex gap-2.5">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[13px] font-semibold">{i + 1}</span>
+                      <span className="pt-0.5">{t}</span>
+                    </li>
+                  ))}
+                </ol>
+                <a
+                  className="btn btn-primary mt-5 h-12 w-full text-[15px]"
+                  href={EXTENSION_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  autoFocus
+                  onClick={() => track("extension_install_clicked")}
+                >
+                  <Puzzle size={16} /> Chrome 웹 스토어 열기
+                </a>
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-sub">
+                  <Loader2 size={13} className="animate-spin" /> 설치를 기다리는 중이에요
+                </p>
+                <button className="mt-3 w-full text-[14px] text-sub underline underline-offset-2 hover:text-ink" onClick={() => setGuide(false)}>
+                  지금은 직접 옮길게요
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {ask && !celebrate && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="ask-title">

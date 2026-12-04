@@ -96,15 +96,17 @@ export function photoFinish(img: Pic, seed: number): HTMLCanvasElement {
   return c;
 }
 
-/** 글자가 maxW 를 넘으면 …로 줄인다 */
+/** 글자가 maxW 를 넘으면 뒤 낱말부터 뺀다(말줄임표 없이 완성된 낱말로 끝낸다) */
 function ellipsize(ctx: Ctx, text: string, maxW: number) {
   if (ctx.measureText(text).width <= maxW) return text;
-  let t = text;
-  while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
-  return t + "…";
+  const words = text.split(" ");
+  while (words.length > 1 && ctx.measureText(words.join(" ")).width > maxW) words.pop();
+  let t = words.join(" ");
+  while (t.length > 1 && ctx.measureText(t).width > maxW) t = t.slice(0, -1);
+  return t;
 }
 
-/** 띄어쓰기 단위로 maxW 안에서 줄을 나눈다(넘치는 마지막 줄은 …) */
+/** 띄어쓰기 단위로 maxW 안에서 줄을 나눈다(넘치는 마지막 줄은 낱말 단위로 줄인다) */
 function wrap(ctx: Ctx, text: string, maxW: number, maxLines: number): string[] {
   const lines: string[] = [];
   let cur = "";

@@ -135,7 +135,7 @@ function ColorInput({ value, onChange }: { value: string; onChange: (v: string) 
         <div role="dialog" aria-label="색 고르기" className="absolute left-0 top-11 z-30 w-[236px] rounded-2xl border border-line bg-white p-3 shadow-lg">
           {PALETTE.map((g) => (
             <div key={g.label} className="mb-2">
-              <p className="mb-1 text-[11px] text-sub">{g.label}</p>
+              <p className="mb-1 text-[13px] text-sub">{g.label}</p>
               <div className="grid grid-cols-8 gap-1">
                 {g.colors.map((c) => (
                   <button

@@ -17,23 +17,29 @@ export async function listPhotoIds(): Promise<string[]> {
 
 export const getPhoto = (id: string) => idbGet(key(id));
 
-/** 긴 변 1280px JPEG 로 줄여 저장한다(장당 수백 KB). */
-export async function addPhoto(file: File): Promise<boolean> {
+/** 올린 파일을 긴 변 max px JPEG dataURL 로 줄인다(장당 수백 KB). */
+export async function shrinkFile(file: File, max = 1280): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
-    const sc = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const sc = Math.min(1, max / Math.max(img.width, img.height));
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * sc);
     c.height = Math.round(img.height * sc);
     c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function addPhoto(file: File): Promise<boolean> {
+  try {
     const id = crypto.randomUUID();
-    if (!(await idbSet(key(id), c.toDataURL("image/jpeg", 0.85)))) return false;
+    if (!(await idbSet(key(id), await shrinkFile(file)))) return false;
     return idbSet(INDEX, JSON.stringify([...(await listPhotoIds()), id]));
   } catch {
     return false;
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, LogOut } from "lucide-react";
-import AdminView from "@/components/AdminView";
+import AdminConsole from "@/components/AdminConsole";
 import Logo from "@/components/Logo";
 
 type State = { s: "loading" } | { s: "login" } | { s: "denied" } | { s: "error" } | { s: "ok"; email: string };
@@ -36,7 +36,7 @@ export default function AdminPage() {
             </button>
           </form>
         </div>
-        <AdminView />
+        <AdminConsole />
       </div>
     );
 

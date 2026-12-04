@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, FileText, LogIn, LogOut, Plus, Settings2, SquarePen } from "lucide-react";
+import { Check, ChevronsUpDown, CreditCard, FileText, House, LogIn, LogOut, Plus, Settings2, SquarePen } from "lucide-react";
 import Logo from "./Logo";
 import type { Route } from "./Studio";
 
@@ -14,10 +14,12 @@ export interface ApiState {
   message?: string;
 }
 
-const ITEMS: { name: Route["name"]; label: string; icon: typeof FileText }[] = [
+const ITEMS: { name: Route["name"]; label: string; icon: typeof FileText; cloud?: boolean }[] = [
+  { name: "home", label: "홈", icon: House },
   { name: "compose", label: "새 콘텐츠 작성", icon: SquarePen },
   { name: "list", label: "콘텐츠 목록", icon: FileText },
   { name: "settings", label: "블로그 설정", icon: Settings2 },
+  { name: "billing", label: "구독·결제", icon: CreditCard, cloud: true },
 ];
 
 export default function Sidebar({
@@ -85,13 +87,13 @@ export default function Sidebar({
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-white">
+    <div className="flex h-full w-full flex-col bg-bg2">
       <div className="hidden border-b border-line px-5 py-4 lg:block">
         <Logo />
         {tenantName && <p className="mt-2 truncate text-xs text-sub" title={tenantName}>{tenantName}</p>}
       </div>
       <nav className="flex-1 space-y-0.5 p-3" aria-label="주 메뉴">
-        {ITEMS.map(({ name, label, icon: Icon }) => (
+        {ITEMS.filter((i) => !i.cloud || !!email).map(({ name, label, icon: Icon }) => (
           <button
             key={name}
             className="nav-item"
@@ -111,7 +113,7 @@ export default function Sidebar({
         ) : email ? (
           <div ref={box} className="relative">
             <button
-              className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-bg2"
+              className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-bg3"
               aria-expanded={open}
               aria-haspopup="true"
               onClick={() => setOpen((o) => !o)}

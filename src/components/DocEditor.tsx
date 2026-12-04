@@ -441,7 +441,7 @@ export default function DocEditor({
                               const rows = s.table!.rows.map((row, a) => (a === k ? row.map((x, b) => (b === m ? e.target.value : x)) : row));
                               setSection(i, { table: { ...s.table!, rows } });
                             }}
-                            className="w-full bg-transparent px-2 py-1.5 outline-none focus:bg-[#fafafa]"
+                            className="w-full bg-transparent px-2 py-1.5 outline-none focus:bg-bg2"
                             aria-label={`표 ${k + 1}행 ${m + 1}열`}
                           />
                         </td>

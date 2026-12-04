@@ -6,6 +6,7 @@ import { MODEL, toUserMessage, withLlmCalls } from "@/lib/llm";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, supabaseAdmin, UNAUTHORIZED, type TenantSession } from "@/lib/supabase/server";
 import { saveLlmCalls } from "@/lib/usage";
+import { requireFeature } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -19,6 +20,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   if (!s0.tenantId) return NO_TENANT_YET();
   if (s0.role === "editor") return Response.json({ error: "학원 관리자만 분석할 수 있습니다." }, { status: 403 });
   const s = s0 as TenantSession & { tenantId: string };
+  const gate = await requireFeature(s, "brand_curriculum");
+  if (gate) return gate;
   const id = z.string().uuid().safeParse((await params).id);
   const m = id.success ? await ownMaterial(s, id.data) : null;
   if (!m || !m.storage_path) return Response.json({ error: "시험 자료를 찾지 못했습니다." }, { status: 404 });
@@ -30,15 +33,18 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   const mime = MIME[m.storage_path.split(".").pop()!.toLowerCase()];
 
   // 이 학년의 성취기준(문항과 연결용)만 넘긴다
-  const level = m.schools?.school_type === "elementary" ? "elementary" : "middle";
+  const level = m.schools?.school_type ?? "middle";
   const { data: subs } = await s.db
     .from("curriculum_subjects")
-    .select("grade_from, grade_to, curriculum_versions!inner(status), curriculum_units(achievement_standards(id, standard_code, original_text))")
+    .select("course_name, grade_from, grade_to, curriculum_versions!inner(status), curriculum_units(achievement_standards(id, standard_code, original_text))")
     .eq("subject_name", "영어")
     .eq("school_level", level)
     .eq("curriculum_versions.status", "active");
-  const sub = (subs ?? []).find((x) => m.grade >= x.grade_from && m.grade <= x.grade_to);
-  const standards = ((sub?.curriculum_units ?? []) as { achievement_standards: { id: string; standard_code: string; original_text: string }[] }[]).flatMap((u) => u.achievement_standards);
+  // 고등은 학년에 과목이 여러 개 → 내신 시험이 주로 나오는 공통영어(고1)·영어Ⅰ·영어Ⅱ·영어 독해와 작문(고2·3)만 넘긴다
+  // shortcut: 시험지에 과목을 적는 칸이 없어 기본 과목으로 고정, 진로·융합 선택 시험이 들어오면 과목 입력을 추가
+  const HIGH_COURSES = m.grade === 1 ? ["공통영어1", "공통영어2"] : ["영어Ⅰ", "영어Ⅱ", "영어 독해와 작문"];
+  const mine = (subs ?? []).filter((x) => m.grade >= x.grade_from && m.grade <= x.grade_to && (level !== "high" || HIGH_COURSES.includes(x.course_name ?? "")));
+  const standards = mine.flatMap((sub) => (sub.curriculum_units as { achievement_standards: { id: string; standard_code: string; original_text: string }[] }[]).flatMap((u) => u.achievement_standards));
 
   const { data: run, error: re } = await admin.from("exam_analysis_runs").insert({ exam_material_id: m.id, model_name: MODEL, analysis_version: ANALYSIS_VERSION, status: "running" }).select("id").single();
   if (re) return Response.json({ error: "분석을 시작하지 못했습니다." }, { status: 500 });

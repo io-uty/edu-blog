@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/server";
 import type { LlmCall } from "./llm";
+import { getEntitlement } from "./entitlements";
 
 export type UsageType = "content" | "image";
 
@@ -35,39 +36,15 @@ export interface UsageSummary {
   image: { used: number; limit: number | null };
 }
 
-type PlanRow = { id: string; name: string; is_trial: boolean; content_limit: number | null; image_limit: number | null };
-
-/** 남은 생성권: 계정(같은 owner)의 모든 학원에 걸린 유효한 체험·구매 묶음 한도를 더하고, 가장 이른 시작 이후 계정 전체 사용량을 뺀다(DB consume_usage 와 같은 계산) */
+/** 이번 이용 기간의 사용량(권한 계산은 current_entitlement 한 곳). 이용할 수 없으면 plan=null */
 export async function summary(tenantId: string): Promise<UsageSummary> {
-  const admin = supabaseAdmin();
-  const now = new Date();
-  const { data: ids, error } = await admin.rpc("account_tenants", { p_tenant: tenantId });
-  if (error) throw error;
-  const tenants = (ids as string[] | null)?.length ? (ids as string[]) : [tenantId];
-  const { data: subs } = await admin
-    .from("subscriptions")
-    .select("status, started_at, expires_at, plans(id, name, is_trial, content_limit, image_limit)")
-    .in("tenant_id", tenants)
-    .in("status", ["trial", "active"])
-    .order("started_at", { ascending: false });
-  const live = (subs ?? []).filter((s) => s.plans && (!s.expires_at || new Date(s.expires_at) > now));
-  if (!live.length) {
-    const last = subs?.[0];
-    return { plan: null, status: last ? "expired" : null, expiresAt: last?.expires_at ?? null, content: { used: 0, limit: 0 }, image: { used: 0, limit: 0 } };
-  }
-  const plans = live.map((s) => s.plans as unknown as PlanRow);
-  const since = live.map((s) => s.started_at).sort()[0];
-  const { data: rows } = await admin.from("usage_ledger").select("usage_type, quantity").in("tenant_id", tenants).gte("created_at", since);
-  const sum = (t: UsageType) => (rows ?? []).filter((r) => r.usage_type === t).reduce((a, r) => a + r.quantity, 0);
-  const limit = (k: "content_limit" | "image_limit") => (plans.some((p) => p[k] === null) ? null : plans.reduce((a, p) => a + (p[k] ?? 0), 0));
-  const paid = live.find((s) => !(s.plans as unknown as PlanRow).is_trial);
-  const shown = (paid ?? live[0]).plans as unknown as PlanRow;
+  const e = await getEntitlement(tenantId);
   return {
-    plan: { id: shown.id, name: shown.name, isTrial: !paid },
-    status: (paid ?? live[0]).status,
-    expiresAt: (paid ?? live[0]).expires_at,
-    content: { used: sum("content"), limit: limit("content_limit") },
-    image: { used: sum("image"), limit: limit("image_limit") },
+    plan: e.hasAccess && e.planId ? { id: e.planId, name: e.planName ?? e.planId, isTrial: e.status === "trialing" } : null,
+    status: e.status,
+    expiresAt: e.periodEnd,
+    content: e.hasAccess ? e.usage.content : { used: e.usage.content.used, limit: 0 },
+    image: e.hasAccess ? e.usage.image : { used: e.usage.image.used, limit: 0 },
   };
 }
 

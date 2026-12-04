@@ -2,8 +2,8 @@
 // S 학교·시험 관련성 / C 학원 커리큘럼 적합성 / T 시즌 / P 학부모 관심(학년) / M 마케팅 목적.
 // 추천 이유는 DB 값으로만 조립한다. 근거가 부족하면 점수 상한을 둔다(UNVERIFIED 40, PARTIAL 70).
 
-export type Level = "elementary" | "middle";
-export type EventType = "midterm" | "final" | "listening_test" | "semester_start" | "vacation_start" | "vacation_end";
+export type Level = "elementary" | "middle" | "high";
+export type EventType = "midterm" | "final" | "listening_test" | "mock_exam" | "csat" | "semester_start" | "vacation_start" | "vacation_end";
 
 export interface Topic {
   id: string;
@@ -24,7 +24,7 @@ export interface Topic {
 export interface School { id: string; name: string; type: Level }
 export interface Target { school: School; grade: number | null }
 export interface SchoolEvent { id?: string; schoolId: string; title: string; type: EventType; grade: number | null; semester: number | null; start: string; end: string }
-export interface Curriculum { id: string; level: Level; grade: number; textbook: string | null; programName: string | null; standardIds: string[] }
+export interface Curriculum { id: string; level: Level; grade: number; course?: string | null; textbook: string | null; programName: string | null; standardIds: string[] }
 export interface Program { id: string; name: string; level: Level | null; gradeFrom: number | null; gradeTo: number | null }
 /** 학원이 올린 시험지의 분석 결과(학원 전용 자료). verified=false 면 이유에만 '확인 전'으로 보이고 글 근거로는 쓰지 않는다. */
 export interface ExamInfo {
@@ -99,9 +99,10 @@ const DAY = 864e5;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
-export const shortSchool = (n: string) => n.replace(/^서울/, "").replace(/초등학교$/, "초").replace(/중학교$/, "중");
-const EXAM_NAME: Partial<Record<EventType, string>> = { midterm: "중간고사", final: "기말고사", listening_test: "영어듣기평가" };
-const examName = (e: SchoolEvent) => `${e.semester ? `${e.semester}학기 ` : ""}${EXAM_NAME[e.type] ?? e.title}`;
+export const shortSchool = (n: string) => n.replace(/^서울/, "").replace(/초등학교$/, "초").replace(/중학교$/, "중").replace(/고등학교$/, "고");
+const EXAM_NAME: Partial<Record<EventType, string>> = { midterm: "중간고사", final: "기말고사", listening_test: "영어듣기평가", csat: "대학수학능력시험" };
+// 학력평가·모의평가는 회차·주관이 행사명에 있어 NEIS 행사명을 그대로 쓴다
+const examName = (e: SchoolEvent) => (e.type === "mock_exam" ? e.title : e.type === "csat" ? EXAM_NAME.csat! : `${e.semester ? `${e.semester}학기 ` : ""}${EXAM_NAME[e.type] ?? e.title}`);
 const inRange = (g: number, from: number | null, to: number | null) => (from == null || g >= from) && (to == null || g <= to);
 
 /** 주제의 시기(timing) 기준으로 이 행사가 지금 알릴 만한지, 며칠 남았는지 */
@@ -196,7 +197,7 @@ export function recommend(topics: Topic[], ctx: Ctx, f: Filters = {}): Recommend
         reasons.push(`${c.school.name}${c.grade ? ` ${c.grade}학년` : ""} ${examName(c.event)}: ${when} (${rel}, NEIS 학사일정)`);
       }
       if (overlap.length) reasons.push(`학원 커리큘럼에 연결한 성취기준과 겹침: ${overlap.map((s) => s.code).join(" ")}`);
-      else if (curricula.length) reasons.push(`학원 ${curricula.map((x) => `${x.grade}학년`).join("·")} 커리큘럼이 등록되어 있음`);
+      else if (curricula.length) reasons.push(`학원 ${curricula.map((x) => `${x.grade}학년${x.course ? ` ${x.course}` : ""}`).join("·")} 커리큘럼이 등록되어 있음`);
       if (programs.length) reasons.push(`연결할 수 있는 학원 프로그램: ${programs.map((p) => p.name).join(", ")}`);
       if (topic.recommended_months.includes(month)) reasons.push(`${month}월은 이 주제의 권장 시기`);
       // 같은 학교·학년의 시험지 분석(학원 제공): 최근 학년도, 확인된 것 우선

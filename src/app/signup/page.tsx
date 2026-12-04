@@ -1,5 +1,6 @@
 "use client";
 
+import ConsentChecks, { allAgreed, type Agree } from "@/components/ConsentChecks";
 import { useState } from "react";
 import { Loader2, MailCheck } from "lucide-react";
 import GoogleButton from "@/components/GoogleButton";
@@ -19,6 +20,7 @@ function Field({ label, id, hint, children }: { label: string; id: string; hint?
 
 export default function SignupPage() {
   const [f, setF] = useState({ loginId: "", email: "", password: "", password2: "" });
+  const [agree, setAgree] = useState<Agree>({ terms: false, privacy: false, age14: false });
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState(""); // 인증 메일을 보낸 주소
   const [run, busy] = useLock();
@@ -27,12 +29,13 @@ export default function SignupPage() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (f.password !== f.password2) return setError("비밀번호가 서로 다릅니다.");
+    if (!allAgreed(agree)) return setError("필수 약관에 모두 동의해 주세요.");
     return run(async () => {
       setError("");
       const r = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ loginId: f.loginId, email: f.email, password: f.password }),
+        body: JSON.stringify({ loginId: f.loginId, email: f.email, password: f.password, agree }),
       }).catch(() => null);
       const j = (await r?.json().catch(() => ({}))) as { error?: string; confirm?: boolean } | undefined;
       if (!r?.ok) return setError(r ? (j?.error ?? "가입하지 못했습니다.") : "서버에 연결하지 못했습니다.");
@@ -83,7 +86,8 @@ export default function SignupPage() {
               <Field label="비밀번호 확인" id="pw2">
                 <input id="pw2" type="password" required minLength={8} autoComplete="new-password" className="field" value={f.password2} onChange={set("password2")} />
               </Field>
-              <button className="btn btn-primary h-11 w-full" disabled={busy}>
+              <ConsentChecks value={agree} onChange={setAgree} />
+              <button className="btn btn-primary h-11 w-full" disabled={busy || !allAgreed(agree)}>
                 {busy && <Loader2 size={15} className="animate-spin" />} 가입하기
               </button>
             </form>

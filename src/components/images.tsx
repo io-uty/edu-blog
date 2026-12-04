@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadTemplates, type CardTemplate } from "@/lib/templateRender";
-import { ChevronRight, Download, ImagePlus, Loader2, RefreshCw, Trash2, Wand2, X } from "lucide-react";
+import { deckOf, lineOf, loadTemplates, type CardTemplate } from "@/lib/templateRender";
+import { ChevronRight, Download, Eye, ImagePlus, Loader2, PencilLine, Redo2, RefreshCw, Trash2, Undo2, Wand2, X } from "lucide-react";
+import { BasicCardTools, CardOverlay, CardTools, LayerPanel, cardEdits, useCardTemplate } from "./CardEditor";
 import { itemsToText, targetKey, textToItems, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
 import type { ImageDesign, ImageLayout } from "@/lib/settings";
 import { imageLabel, imagePosition, sortImages, type ImageItem } from "@/lib/store";
@@ -35,7 +36,13 @@ export interface ImageActions {
   regenerate: (t: ImageTarget) => void;
   illustrate: (id: string) => void;
   update: (id: string, patch: Partial<ImageItem>) => void;
+  /** 글 전체를 한 템플릿 라인으로(null=글에 맞게 자동, "none"=기본 디자인). pin: 이 이미지는 고른 슬라이드 그대로 */
+  setLine: (deck: string | null, pin?: { id: string; templateId: string }) => void;
   remove: (id: string) => void;
+  /** 올린 사진으로 그림 교체(기본 디자인). 이미지 생성 API 는 부르지 않는다 */
+  upload: (id: string, file: File) => void;
+  /** 템플릿의 그림 레이어 하나를 올린 사진으로 교체. 저장되면 true */
+  uploadLayer: (id: string, tplId: string, z: number, file: File) => Promise<boolean>;
   removeIllustration: (id: string) => void;
   useAsset: (id: string, c: NonNullable<ImageItem["assetCandidates"]>[number]) => void;
   download: (item: ImageItem) => void;
@@ -182,18 +189,36 @@ function IconBtn({ label, children, ...rest }: { label: string; children: React.
   );
 }
 
-/** 크게 보기 + 문구·레이아웃 수정 */
+export interface History {
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** 크게 보기 + 결과 카드 직접 수정(요소 고르기·옮기기·색·사진) + 문구·레이아웃 수정 */
 export function ImageLightbox({
   item,
   number,
   actions,
+  history,
   onClose,
 }: {
   item: ImageItem;
   number: number;
   actions: ImageActions;
+  history?: History;
   onClose: () => void;
 }) {
+  const tpl = useCardTemplate(item, actions.design);
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [sel, setSel] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const update = (patch: Partial<ImageItem>) => actions.update(item.id, patch);
+  const ops = tpl ? cardEdits(item, tpl, update) : null;
+  const selLayer = ops && sel !== null ? ops.shown.find((l) => l.z === sel) : undefined;
+  const palette = [actions.design.primary, actions.design.accent, actions.design.point, actions.design.bg, "#ffffff", "#212121", "#fff59d", "#90caf9", "#f8bbd0", "#a5d6a7"];
+  useEffect(() => setSel(null), [tpl?.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -207,7 +232,40 @@ export function ImageLightbox({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-label="이미지 보기" className="flex max-h-full w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-white md:flex-row">
         <div className="relative shrink-0 bg-bg2 md:w-[58%]">
-          <Preview item={item} design={actions.design} />
+          <div className="flex items-center gap-1 border-b border-line bg-white px-3 py-2">
+            {tpl && (
+              <div className="flex rounded-full bg-bg2 p-0.5 text-xs" role="group" aria-label="보기 방식">
+                <button type="button" className={`flex items-center gap-1 rounded-full px-3 py-1 ${mode === "edit" ? "bg-white font-semibold shadow-sm" : "text-sub"}`} aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
+                  <PencilLine size={13} /> 편집
+                </button>
+                <button
+                  type="button"
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 ${mode === "preview" ? "bg-white font-semibold shadow-sm" : "text-sub"}`}
+                  aria-pressed={mode === "preview"}
+                  onClick={() => {
+                    setMode("preview");
+                    setSel(null);
+                  }}
+                >
+                  <Eye size={13} /> 미리보기
+                </button>
+              </div>
+            )}
+            {history && (
+              <div className="ml-auto flex gap-1">
+                <IconBtn label="실행 취소" disabled={!history.canUndo} onClick={history.undo}>
+                  <Undo2 size={14} />
+                </IconBtn>
+                <IconBtn label="다시 실행" disabled={!history.canRedo} onClick={history.redo}>
+                  <Redo2 size={14} />
+                </IconBtn>
+              </div>
+            )}
+          </div>
+          <div className="relative">
+            <Preview item={item} design={actions.design} />
+            {ops && mode === "edit" && <CardOverlay layers={ops.shown} selected={sel} onSelect={setSel} onMove={ops.move} />}
+          </div>
           {busy && (
             <span className="absolute inset-0 flex items-center justify-center bg-white/50">
               <Loader2 size={24} className="animate-spin" />
@@ -227,6 +285,28 @@ export function ImageLightbox({
             </button>
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-[14px]">
+            {selLayer && ops && tpl ? (
+              <LayerPanel
+                key={selLayer.z}
+                layer={selLayer}
+                edit={ops.cur.layers?.[selLayer.z] ?? {}}
+                slotText={ops.slots.get(selLayer.z) ?? ""}
+                palette={palette}
+                busy={uploading}
+                ops={ops}
+                onDone={() => setSel(null)}
+                onUpload={async (f) => {
+                  setUploading(true);
+                  const z = selLayer.z;
+                  if (await actions.uploadLayer(item.id, tpl.id, z, f)) ops.setLayer(z, { photo: true });
+                  setUploading(false);
+                }}
+              />
+            ) : (
+            <>
+            {ops && mode === "edit" && <CardTools ops={ops} color={actions.design.primary} onAdded={setSel} />}
+            {tpl === null && <BasicCardTools item={item} update={update} onUpload={(f) => actions.upload(item.id, f)} busy={busy} />}
+            {tpl === null && (
             <div>
               <label className="label">레이아웃</label>
               <select
@@ -239,7 +319,12 @@ export function ImageLightbox({
                 ))}
               </select>
             </div>
-            <TemplatePicker value={item.templateId} defaultId={actions.design.templateId} onChange={(templateId) => actions.update(item.id, { templateId })} />
+            )}
+            <TemplatePicker
+              value={item.templateId}
+              defaultId={actions.design.templateId}
+              onChange={(id) => (id && id !== "none" ? actions.setLine(deckOf(id), { id: item.id, templateId: id }) : actions.setLine(id ?? null))}
+            />
             <div>
               <label className="label">상단 배지</label>
               <input className="field" value={item.copy.eyebrow} onChange={(e) => setCopy({ eyebrow: e.target.value })} />
@@ -297,6 +382,8 @@ export function ImageLightbox({
                 <p className="mt-1 text-xs text-sub">일러스트 생성은 서버에 이미지 API 키(OPENAI_API_KEY)를 설정하면 사용할 수 있습니다.</p>
               )}
             </details>
+            </>
+            )}
           </div>
           {!!item.assetCandidates?.length && item.copy.visual !== "card" && (
             <div className="border-t border-line px-5 py-3">
@@ -353,63 +440,173 @@ export function ImageLightbox({
   );
 }
 
-/**
- * 디자인 에셋 카드뉴스 템플릿 고르기(미리보기는 템플릿 원래 문구, 적용하면 글의 문구로 채워진다).
- * item: 이미지 하나(없음=블로그 설정 따름, "none"=기본 디자인) / settings: 블로그 전체 기본값(null=기본 디자인)
- */
-export function TemplatePicker({ value, onChange, mode = "item", defaultId }: { value?: string | null; onChange: (id: string | undefined) => void; mode?: "item" | "settings"; defaultId?: string | null }) {
-  const [open, setOpen] = useState(false);
+function useTemplates(on = true) {
   const [list, setList] = useState<CardTemplate[] | null>(null);
   useEffect(() => {
-    if (open && !list) loadTemplates().then(setList);
-  }, [open, list]);
+    if (on && !list) loadTemplates().then(setList);
+  }, [on, list]);
+  return list;
+}
+
+/** 라인(덱)별 슬라이드, 첫 장 순 */
+function linesOf(list: CardTemplate[]) {
+  const m = new Map<string, CardTemplate[]>();
+  for (const t of [...list].sort((a, b) => a.slide_no - b.slide_no)) m.set(t.deck, [...(m.get(t.deck) ?? []), t]);
+  return [...m.entries()];
+}
+
+/** 라인 이름: 덱 이름(untitled-1 등) 대신 표지의 원래 제목 */
+export function lineName(deck: string | null | undefined, list: CardTemplate[] | null) {
+  if (!deck) return "";
+  if (deck === "none") return "기본 디자인";
+  const cover = list?.filter((t) => t.deck === deck).sort((a, b) => a.slide_no - b.slide_no)[0];
+  // 레이어 순서가 아니라 읽는 순서(위→아래, 왼→오른)로 이어야 "독도 는 왜 …"처럼 뒤섞이지 않는다
+  const title = cover?.layers
+    .flatMap((l) => (l.type === "text" && l.role === "title" && l.raw ? [l] : []))
+    .sort((a, b) => Math.round(a.box.y / 24) - Math.round(b.box.y / 24) || a.box.x - b.box.x)
+    .map((l) => l.raw!.replace(/\s+/g, " ").trim())
+    .join(" ");
+  return title ? `${title.slice(0, 18)}${title.length > 18 ? "…" : ""}` : deck;
+}
+
+/**
+ * 디자인 에셋 카드뉴스 템플릿 고르기. 라인(같은 덱)마다 한 줄로 보여 준다(미리보기는 템플릿 원래 문구, 적용하면 글의 문구로 채워진다).
+ * item: 고르면 글 전체가 그 라인으로 바뀐다("none"=기본 디자인, undefined=글에 맞게 자동) / settings: 새 글의 기본 라인(null=글에 맞게 자동)
+ */
+export function TemplatePicker({
+  value,
+  onChange,
+  mode = "item",
+  defaultId,
+  initialOpen = false,
+}: {
+  value?: string | null;
+  onChange: (id: string | undefined) => void;
+  mode?: "item" | "settings";
+  defaultId?: string | null;
+  initialOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  const list = useTemplates(true);
+  const deck = value === "none" ? "none" : deckOf(value);
   const status =
     mode === "settings"
-      ? value ? `기본 템플릿: ${value}` : "기본 디자인(위 템플릿 3종)"
-      : value === "none" ? "기본 디자인(위 레이아웃)" : value ? `이 이미지: ${value}` : defaultId ? `블로그 설정 따름(${defaultId})` : "블로그 설정 따름(기본 디자인)";
+      ? value ? `새 글 기본 라인: ${lineName(deckOf(value), list)}` : "새 글은 글 내용에 맞는 라인을 자동으로 고릅니다"
+      : value === "none" ? "이 글: 기본 디자인" : value ? `이 글 라인: ${lineName(deck, list)}` : defaultId ? `블로그 기본(${lineName(deckOf(defaultId), list)})` : "템플릿 없음";
   return (
     <div>
-      {mode === "item" && <label className="label">디자인 에셋 템플릿</label>}
+      {mode === "item" && !initialOpen && <label className="label">디자인 에셋 템플릿</label>}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-sub">{status}</span>
-        <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
-          {open ? "닫기" : "템플릿 고르기"}
-        </button>
+        <span className="w-full text-[14px] font-medium text-ink">{status}</span>
+        {!initialOpen && (
+          <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)}>
+            {open ? "닫기" : "라인 고르기"}
+          </button>
+        )}
+        {mode === "item" && (
+          <button type="button" className="btn btn-sm" onClick={() => onChange(undefined)}>
+            글에 맞게 자동
+          </button>
+        )}
         {mode === "item" && value !== "none" && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange("none")}>
+          <button type="button" className="btn btn-sm" onClick={() => onChange("none")}>
             기본 디자인으로
           </button>
         )}
-        {value && (mode === "settings" || value !== "none") && (
+        {mode === "settings" && value && (
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(undefined)}>
-            {mode === "settings" ? "기본 디자인으로" : "블로그 설정 따르기"}
+            자동으로
           </button>
         )}
       </div>
       {open && (
-        <div className="mt-2 max-h-[360px] overflow-y-auto rounded-lg border border-line p-2">
+        <div className="mt-2 max-h-[420px] space-y-3 overflow-y-auto rounded-lg border border-line p-2">
           {!list ? (
             <span className="spinner" />
           ) : list.length === 0 ? (
             <p className="text-xs text-sub">템플릿을 불러오지 못했습니다(로그인 상태에서만 쓸 수 있습니다).</p>
           ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {list.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  title={`${t.id} · 글자 자리 ${t.text_count}개`}
-                  aria-label={`템플릿 ${t.id} 적용`}
-                  className={`overflow-hidden rounded-md bg-bg2 ring-1 ${value === t.id ? "ring-2 ring-brand" : "ring-line"}`}
-                  onClick={() => onChange(t.id)}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={t.preview_url ?? ""} alt="" loading="lazy" className="block aspect-square w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
-                </button>
-              ))}
-            </div>
+            linesOf(list).map(([d, slides]) => (
+              <div key={d}>
+                <p className={`mb-1 text-xs ${d === deck ? "font-semibold text-brand" : "text-sub"}`}>
+                  {lineName(d, list)} · {slides.length}장{d === deck ? " · 사용 중" : ""}
+                </p>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {slides.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={`${lineName(d, list)} ${t.slide_no}번 · 글자 자리 ${t.text_count}개`}
+                      aria-label={`${lineName(d, list)} 라인 ${t.slide_no}번 슬라이드 적용`}
+                      className={`w-16 shrink-0 overflow-hidden rounded-md bg-bg2 ring-1 ${value === t.id ? "ring-2 ring-brand" : d === deck ? "ring-brand/40" : "ring-line"}`}
+                      onClick={() => onChange(t.id)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={t.preview_url ?? ""} alt="" loading="lazy" className="block aspect-square w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** 편집 화면 "디자인" 탭: 글 전체 라인 고르기 + 이미지마다 같은 라인 안에서 슬라이드 바꾸기 */
+export function DesignPanel({ items, actions }: { items: ImageItem[]; actions: ImageActions }) {
+  const list = useTemplates();
+  const sorted = sortImages(items);
+  const line = lineOf(items);
+  const slides = line && line !== "none" ? (list ?? []).filter((t) => t.deck === line).sort((a, b) => a.slide_no - b.slide_no) : [];
+  if (!items.length) return <p className="px-5 py-6 text-[14px] text-sub">이미지가 없습니다. 이미지 탭에서 먼저 만들어 주세요.</p>;
+  return (
+    <div className="space-y-5 px-5 py-4 text-[14px]">
+      <section>
+        <p className="font-semibold">글 전체 템플릿 라인</p>
+        <p className="mb-2 text-xs text-sub">슬라이드 하나를 고르면 이 글의 모든 이미지가 같은 라인으로 바뀝니다. 글자 폰트는 템플릿 원래 폰트를 씁니다.</p>
+        <TemplatePicker
+          value={sorted.find((i) => i.templateId)?.templateId}
+          defaultId={actions.design.templateId}
+          initialOpen
+          onChange={(id) => (id && id !== "none" ? actions.setLine(deckOf(id)) : actions.setLine(id ?? null))}
+        />
+      </section>
+      {slides.length > 0 && (
+        <section>
+          <p className="font-semibold">이미지별 슬라이드</p>
+          <p className="mb-2 text-xs text-sub">같은 라인 안에서 이미지마다 다른 장을 고를 수 있습니다.</p>
+          <ul className="space-y-3">
+            {sorted.map((it, idx) => (
+              <li key={it.id} className="flex gap-3">
+                <button className="w-[72px] shrink-0 overflow-hidden rounded-lg border border-line" onClick={() => actions.open(it.id)} title="크게 보기">
+                  <Preview item={it} design={actions.design} />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium">
+                    이미지 {idx + 1} / {imageLabel(it)}
+                  </p>
+                  <div className="mt-1 flex gap-1 overflow-x-auto pb-1">
+                    {slides.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-label={`이미지 ${idx + 1}에 ${t.slide_no}번 슬라이드 적용`}
+                        className={`w-10 shrink-0 overflow-hidden rounded bg-bg2 ring-1 ${it.templateId === t.id ? "ring-2 ring-brand" : "ring-line"}`}
+                        onClick={() => actions.update(it.id, { templateId: t.id })}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={t.preview_url ?? ""} alt="" loading="lazy" className="block aspect-square w-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

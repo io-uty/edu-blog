@@ -23,7 +23,7 @@ export async function GET() {
     db.from("academy_programs").select("id, program_name, category, school_level, grade_from, grade_to, description, strengths").eq("tenant_id", tenantId).order("created_at"),
     db
       .from("academy_curricula")
-      .select("id, school_level, grade, program_id, textbook, publisher, learning_stage, lesson_goal, teaching_method, description, academy_curriculum_standards(achievement_standards(id, standard_code))")
+      .select("id, school_level, grade, course_name, program_id, textbook, publisher, learning_stage, lesson_goal, teaching_method, description, academy_curriculum_standards(achievement_standards(id, standard_code))")
       .eq("tenant_id", tenantId)
       .order("school_level")
       .order("grade"),

@@ -1,5 +1,6 @@
 import { SUPABASE_ENABLED, getSession } from "@/lib/supabase/server";
 import { loadTenant } from "@/lib/tenantDb";
+import { hasConsent } from "@/lib/consent";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET() {
     const t = r.tenants as unknown as { name: string; branch_name: string | null } | null;
     return { id: r.tenant_id as string, name: [t?.name, t?.branch_name].filter(Boolean).join(" ") };
   });
-  const base = { mode: "cloud", user: { id: s.user.id, email: s.user.email }, role: s.role, tenants };
+  const base = { mode: "cloud", user: { id: s.user.id, email: s.user.email }, role: s.role, tenants, needsConsent: !(await hasConsent(s.user.id)) };
   if (!s.tenantId) return Response.json({ ...base, tenant: null, settings: null });
   try {
     const { tenant, settings } = await loadTenant(s.db, s.tenantId);

@@ -40,20 +40,36 @@ export function ListView({
             {docs.map((d) => (
               <li key={d.id} className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#fcfaf8] sm:flex-row sm:items-center sm:gap-6 md:px-8">
                 <div className="min-w-0 flex-1">
-                  <button className="line-clamp-2 text-left text-[15px] font-semibold leading-snug hover:underline" onClick={() => onOpen(d.id)}>
+                  <p className="mb-1 text-xs">
+                    {d.mock ? (
+                      <span className="rounded-full bg-bg2 px-2 py-0.5 text-sub">샘플</span>
+                    ) : d.status === "published_confirmed" ? (
+                      <span className="rounded-full bg-ok-soft px-2 py-0.5 font-semibold text-ok">발행 완료</span>
+                    ) : (
+                      <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand-dark">작성 중</span>
+                    )}
+                  </p>
+                  <button className="line-clamp-2 text-left text-[17px] font-semibold leading-snug hover:underline" onClick={() => onOpen(d.id)}>
                     {d.title}
                   </button>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-sub">
-                    {d.mock ? <span>샘플</span> : d.status === "published_confirmed" ? <span className="font-medium text-ok">발행 완료</span> : <span>작성 중</span>}
-                    <span aria-hidden>/</span>
-                    <span>{d.contentType}</span>
-                    <span aria-hidden>/</span>
-                    <span className="tabular-nums">{formatTime(d.updatedAt)}</span>
+                  <p className="mt-1 text-xs text-sub">
+                    {d.contentType} · <span className="tabular-nums">{formatTime(d.updatedAt)}</span>
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <button className="btn btn-sm" onClick={() => onOpen(d.id)}>편집</button>
-                  <button className="btn btn-sm" onClick={() => onPublish(d.id)}>발행 준비</button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {/* 다음 할 일 하나만 강조: 작성 중이면 편집, 발행했으면 다시 올리기 화면 */}
+                  {d.status === "published_confirmed" ? (
+                    <>
+                      <button className="btn btn-sm" onClick={() => onOpen(d.id)}>편집</button>
+                      <button className="btn btn-sm" onClick={() => onPublish(d.id)}>올리기 화면</button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="btn btn-sm btn-primary" onClick={() => onOpen(d.id)}>이어서 편집</button>
+                      <button className="btn btn-sm" onClick={() => onPublish(d.id)}>발행 준비</button>
+                    </>
+                  )}
+                  <span className="w-3" aria-hidden />
                   <button
                     className={`btn btn-sm ${confirm === d.id ? "border-err text-err" : ""}`}
                     onClick={() => {

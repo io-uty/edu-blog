@@ -3,7 +3,7 @@ import { getSession, SUPABASE_ENABLED } from "@/lib/supabase/server";
 import { logEvent } from "@/lib/usage";
 
 // 화면에서 생기는 이벤트 중 허용한 것만 기록한다(본문·개인정보 저장 안 함).
-const ALLOWED = ["pricing_viewed", "purchase_clicked", "content_copied", "image_downloaded", "package_downloaded", "naver_write_opened"] as const;
+const ALLOWED = ["pricing_viewed", "purchase_clicked", "content_copied", "image_downloaded", "package_downloaded", "naver_write_opened", "recommendation_viewed", "recommendation_picked"] as const;
 
 export async function POST(req: Request) {
   if (!SUPABASE_ENABLED) return Response.json({ ok: true });

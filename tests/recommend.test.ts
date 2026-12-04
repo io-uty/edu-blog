@@ -51,6 +51,16 @@ describe("콘텐츠 주제 추천", () => {
     expect(verified.reasons.join()).toContain("확인 완료");
   });
 
+  it("고등학교 학력평가는 NEIS 행사명 그대로, 중학교 대상에는 섞이지 않는다", () => {
+    const high = { id: "h1", name: "성수고등학교", type: "high" as const };
+    const mock = topic({ title: "{학교} {학년}학년 {시험}, 영어 시험 전에 점검할 것", school_level: "high", content_type: "school_exam", timing: "before_exam", requires_school_data: true, event_types: ["mock_exam"] });
+    const ev = { schoolId: "h1", title: "전국연합학력평가", type: "mock_exam" as const, grade: 1, semester: 2, start: "2026-12-10", end: "2026-12-10" };
+    const [r] = recommend([mock], ctx({ levels: ["middle", "high"], targets: [{ school: high, grade: null }, { school, grade: null }], events: [ev] }));
+    expect(r.title).toBe("성수고 1학년 전국연합학력평가, 영어 시험 전에 점검할 것");
+    expect(r.level).toBe("high");
+    expect(recommend([mock], ctx({ levels: ["middle", "high"], targets: [{ school, grade: null }], events: [{ ...ev, schoolId: "s1" }] }))).toEqual([]);
+  });
+
   it("학교 시험 데이터가 없으면 학교 시험 주제를 추천하지 않는다(지어내지 않음)", () => {
     expect(recommend([examTopic], ctx({ targets: [{ school, grade: null }] }))).toEqual([]);
     expect(recommend([examTopic], ctx())).toEqual([]);

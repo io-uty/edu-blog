@@ -63,14 +63,37 @@ export const textToItems = (text: string): ImageCopy["items"] =>
       return m ? { label: m[1].slice(0, 18), detail: m[2].slice(0, 34) } : { label: l.slice(0, 18), detail: "" };
     });
 
-const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+/** n자 안에 들어가게 뒤 낱말부터 뺀다. 말줄임표 없이 완성된 낱말로 끝낸다(낱말 하나가 n자보다 길 때만 글자 단위). */
+export function cut(s: string, n: number): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  if (t.length <= n) return t;
+  let out = "";
+  for (const w of t.split(/(?<=[ /·,])/)) {
+    if ((out + w).trimEnd().length > n) break;
+    out += w;
+  }
+  return out.replace(/[ /·,]+$/, "") || t.slice(0, n);
+}
+
+/** 예전 방식으로 "…"를 붙여 자른 문구: 끊긴 낱말과 말줄임표를 뗀다 */
+export const dropCut = (s: string) => (s.endsWith("…") ? s.replace(/[ /·,]*[^ /·,]*…$/, "").trim() || s.slice(0, -1) : s);
+
+/** 그리기 전에 문구 전체에서 끊긴 낱말을 정리한다(저장된 문구는 바꾸지 않는다) */
+export const tidyCopy = (c: ImageCopy): ImageCopy => ({
+  ...c,
+  eyebrow: dropCut(c.eyebrow),
+  title: c.title.map(dropCut),
+  sub: dropCut(c.sub),
+  points: c.points.map(dropCut),
+  items: c.items.map((i) => ({ label: dropCut(i.label), detail: dropCut(i.detail) })),
+});
 
 /** AI 없이 본문에서 바로 만드는 기본 문구(샘플 모드·대체용). */
 export function fallbackCopy(d: Draft, t: ImageTarget, contentType: string): ImageCopy {
   if (t.kind === "thumbnail") {
     const [main, rest] = d.title.replace(/\(.*?\)\s*$/, "").split(/[｜|]/);
     return {
-      eyebrow: cut(contentType, 12),
+      eyebrow: cut(contentType.length > 12 ? contentType.split("/")[0] : contentType, 12), // "학습 습관/학부모 가이드" → "학습 습관"
       title: splitLines(main.trim(), 8),
       highlight: 1,
       sub: cut((rest ?? "").trim(), 22),

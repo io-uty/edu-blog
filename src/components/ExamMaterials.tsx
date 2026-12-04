@@ -138,10 +138,10 @@ export default function ExamMaterials({ notify }: { notify: (m: string) => void 
               <li key={m.id} className="rounded-xl bg-white p-3 ring-1 ring-line">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] ${!r ? "bg-bg2 text-sub" : r.evidence_status === "VERIFIED" ? "bg-[#e7f5ec] text-ok" : "bg-[#fff4d6] text-[#8a6100]"}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-[13px] ${!r ? "bg-bg2 text-sub" : r.evidence_status === "VERIFIED" ? "bg-ok-soft text-ok" : "bg-[#fff4d6] text-[#8a6100]"}`}>
                     {!r ? "분석 전" : r.evidence_status === "VERIFIED" ? "확인 완료 · 글 근거로 사용" : "분석됨 · 확인 전(글에 쓰지 않음)"}
                   </span>
-                  {!mine && <span className="rounded-full bg-bg2 px-2 py-0.5 text-[11px] text-sub">공개 자료</span>}
+                  {!mine && <span className="rounded-full bg-bg2 px-2 py-0.5 text-[13px] text-sub">공개 자료</span>}
                   {mine && (
                     <span className="ml-auto flex gap-1.5">
                       <button className="btn btn-sm" disabled={busy !== null} onClick={() => act(`a:${m.id}`, () => fetch(`/api/exam-materials/${m.id}/analyze`, { method: "POST" }), "분석을 마쳤습니다. 시험지와 대조해 확인해 주세요.")}>
@@ -154,7 +154,7 @@ export default function ExamMaterials({ notify }: { notify: (m: string) => void 
                   )}
                 </div>
                 {r && (
-                  <div className="mt-2 space-y-1.5 text-[13px]">
+                  <div className="mt-2 space-y-1.5 text-[14px]">
                     <p>
                       총 {r.total_question_count}문항 · 객관식 {r.multiple_choice_ratio}% · 서술형/단답형 {r.written_question_ratio}% · 문법 {r.grammar_ratio}% · 어휘 {r.vocabulary_ratio}% · 독해 {r.reading_ratio}%
                       <span className="text-xs text-sub"> (문항 분류에서 계산)</span>
@@ -165,7 +165,7 @@ export default function ExamMaterials({ notify }: { notify: (m: string) => void 
                     </p>
                     {r.recurring_patterns.map((p) => (
                       <p key={p.pattern} className="flex items-start gap-1.5">
-                        <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${p.evidence === "observed" ? "bg-[#e7f5ec] text-ok" : "bg-bg2 text-sub"}`}>{p.evidence === "observed" ? "시험지에서 확인" : "AI 추정 · 글에 쓰지 않음"}</span>
+                        <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${p.evidence === "observed" ? "bg-ok-soft text-ok" : "bg-bg2 text-sub"}`}>{p.evidence === "observed" ? "시험지에서 확인" : "AI 추정 · 글에 쓰지 않음"}</span>
                         <span>
                           {p.pattern} <span className="text-xs text-sub">({p.questions.join(", ")}번)</span>
                         </span>

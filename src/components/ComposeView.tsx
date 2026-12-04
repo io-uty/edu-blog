@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Check, ChevronDown, Circle, Loader2, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Circle, Loader2, X } from "lucide-react";
 import type { Brand } from "@/lib/settings";
 import { formatTime, type DocRecord } from "@/lib/store";
 import { PixelMark } from "./Logo";
@@ -69,6 +69,8 @@ export default function ComposeView({
   recommend?: { picked: Recommendation | null; onPick: (r: Recommendation) => void; onApproved: (planId: string, title: string) => void };
 }) {
   const showProgress = busy || !!error;
+  // 다음 할 일: 아직 발행하지 않은 가장 최근 글
+  const unfinished = recent.find((d) => !d.mock && d.status !== "published_confirmed");
   const submit = () => {
     if (busy) return;
     if (form.topic.trim().length < 2) return notify("주제를 2자 이상 입력해 주세요.");
@@ -79,7 +81,7 @@ export default function ComposeView({
     <div className="compose-hero relative flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="relative z-10 flex items-center justify-end gap-2 px-5 pt-4 md:px-8">
         {usageLabel && (
-          <span className="rounded-full bg-white/80 px-3 py-1 text-[13px] font-semibold text-brand-dark ring-1 ring-line">{usageLabel}</span>
+          <span className="rounded-full bg-white/80 px-3 py-1 text-[14px] font-semibold text-brand-dark ring-1 ring-line">{usageLabel}</span>
         )}
       </div>
 
@@ -90,6 +92,22 @@ export default function ComposeView({
           submit();
         }}
       >
+        {unfinished && !busy && (
+          <button
+            type="button"
+            onClick={() => onOpen(unfinished.id)}
+            className="mb-8 flex w-full items-center gap-4 rounded-2xl bg-white px-5 py-4 text-left ring-1 ring-line shadow-[0_10px_30px_-18px_rgba(200,80,12,.35)] transition hover:ring-[#ffc9a1]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-brand-dark">이어서 할 일</span>
+              <span className="block truncate text-[17px] font-bold">{unfinished.title}</span>
+              <span className="block text-[14px] text-sub">확인·수정 후 발행 준비가 남았어요 · {formatTime(unfinished.updatedAt)}</span>
+            </span>
+            <span className="btn btn-primary shrink-0">
+              이어서 하기 <ArrowRight size={16} />
+            </span>
+          </button>
+        )}
         <PixelMark size={40} className="compose-mark" />
         <h1 className="compose-h">
           <span className="block">안녕하세요{brand.name ? `, ${brand.name}` : ""}.</span>
@@ -114,7 +132,7 @@ export default function ComposeView({
             disabled={busy}
             onChange={(e) => setForm({ ...form, topic: e.target.value })}
             placeholder={topicPlaceholder}
-            autoFocus
+            autoFocus={!recommend} // 추천 목록이 있으면 포커스 때문에 화면이 아래로 튀지 않게
           />
           <label htmlFor="ctype" className="sr-only">콘텐츠 유형</label>
           <span className="relative hidden shrink-0 sm:block">
@@ -152,7 +170,7 @@ export default function ComposeView({
         <label htmlFor="memo" className="sr-only">현장 메모</label>
         <textarea
           id="memo"
-          className="field mt-3 min-h-[64px] w-full resize-y bg-white/80 text-[14px]"
+          className="field mt-3 min-h-[64px] w-full resize-y bg-white/80 text-[15px]"
           value={form.memo}
           maxLength={500}
           disabled={busy}
@@ -170,7 +188,7 @@ export default function ComposeView({
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] text-sub">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[15px] text-sub">
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={form.images} disabled={busy} onChange={(e) => setForm({ ...form, images: e.target.checked })} />
             이미지 함께 만들기
@@ -180,7 +198,7 @@ export default function ComposeView({
               지역 해시태그
               <select
                 id="region"
-                className="rounded-md bg-transparent py-0.5 text-[13px] text-ink outline-none"
+                className="rounded-md bg-transparent py-0.5 text-[14px] text-ink outline-none"
                 value={form.regionIndex ?? ""}
                 disabled={busy}
                 onChange={(e) => setForm({ ...form, regionIndex: e.target.value === "" ? null : Number(e.target.value) })}
@@ -207,7 +225,7 @@ export default function ComposeView({
             </ol>
             {busy && <p className="mt-3 text-center text-xs text-sub">보통 1~2분 걸립니다. 이 화면을 벗어나지 말아 주세요.</p>}
             {error && (
-              <p className="mt-3 border-l-2 border-err bg-bg2 px-3 py-2 text-[14px] leading-6">
+              <p className="mt-3 rounded-xl bg-err-soft px-4 py-3 text-[15px] leading-6 text-[#7a1020]" role="alert">
                 {error}
                 {canResume && <span className="text-sub"> 완료된 단계는 보존되어 있습니다.</span>}
               </p>
@@ -228,10 +246,13 @@ export default function ComposeView({
           <p className="label">최근 작성한 콘텐츠</p>
           <ul className="rounded-2xl bg-white/80 px-4 ring-1 ring-line">
             {recent.map((d) => (
-              <li key={d.id} className="flex items-baseline gap-3 border-b border-bg2 py-2.5 text-[14px] last:border-0">
+              <li key={d.id} className="flex items-center gap-3 border-b border-bg2 py-3 text-[15px] last:border-0">
                 <button className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => onOpen(d.id)}>
                   {d.title}
                 </button>
+                <span className={`shrink-0 text-xs font-semibold ${d.status === "published_confirmed" ? "text-ok" : "text-brand-dark"}`}>
+                  {d.mock ? "샘플" : d.status === "published_confirmed" ? "발행 완료" : "작성 중"}
+                </span>
                 <span className="shrink-0 text-xs text-sub">{formatTime(d.updatedAt)}</span>
               </li>
             ))}
