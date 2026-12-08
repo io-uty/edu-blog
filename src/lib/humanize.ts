@@ -73,13 +73,36 @@ export function applyPolish(d: Draft, p: Polish): Draft {
   return tidyDraft(applyPolishRaw(d, p));
 }
 
-/** 본문 문단·목록의 가운뎃점 나열을 코드로 정리한다(제목·표·예시는 건드리지 않음). */
+/** 한 줄 안의 줄바꿈은 공백으로(문장 중간에서 끊기지 않게), 빈 줄은 문단 나눔으로 본다. */
+const oneLine = (t: string) => noMidDot(t.replace(/\s*\n\s*/g, " ").trim());
+export function reflow(ps: string[]): string[] {
+  const out = ps.flatMap((p) => p.split(/\n\s*\n/)).map(oneLine).filter(Boolean);
+  return out.length ? out : ps;
+}
+
+/** 표·예시·목록을 "아래"로 가리키는 문장 */
+export const POINTER = /아래(?:의)? ?(?:표|예시|예문|목록|점검표|일정|기준|항목|문장|수치|내용)|아래와 같|다음 (?:표|예시|목록)/;
+const sentencesOf = (p: string) => p.split(/(?<=[.?!])\s+/).filter(Boolean);
+/** 표·예시를 소개하는 짧은 문단: 첫 문장이 "아래 ~"이고 두 문장 이하("아래 수치는 가상 예시입니다. 상황에 맞게 조정하세요.") */
+const isPointer = (p: string) => {
+  const ss = sentencesOf(p);
+  return ss.length <= 2 && POINTER.test(ss[0] ?? "");
+};
+
+/** "아래 표와 같습니다" 같은 짧은 소개 문단이 소주제 중간에 끼어 있으면 끝(표·예시 바로 앞)으로 옮긴다 */
+function pointerLast(s: Draft["sections"][number], ps: string[]): string[] {
+  if (!s.table && !s.example && !s.bullets?.length) return ps;
+  const i = ps.findIndex((p, j) => j < ps.length - 1 && isPointer(p));
+  return i < 0 ? ps : [...ps.slice(0, i), ...ps.slice(i + 1), ps[i]];
+}
+
+/** 본문 문단·목록을 코드로 정리한다: 문단 안 줄바꿈 제거, 가운뎃점 나열 → 쉼표, 표를 가리키는 문단 위치(제목·표·예시는 건드리지 않음). */
 export function tidyDraft(d: Draft): Draft {
   return {
     ...d,
-    introduction: d.introduction.map(noMidDot),
-    conclusion: d.conclusion.map(noMidDot),
-    sections: d.sections.map((s) => ({ ...s, paragraphs: s.paragraphs.map(noMidDot), bullets: s.bullets ? s.bullets.map(noMidDot) : s.bullets })),
+    introduction: reflow(d.introduction),
+    conclusion: reflow(d.conclusion),
+    sections: d.sections.map((s) => ({ ...s, paragraphs: pointerLast(s, reflow(s.paragraphs)), bullets: s.bullets ? s.bullets.map(oneLine).filter(Boolean) : s.bullets })),
   };
 }
 

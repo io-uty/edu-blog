@@ -39,7 +39,7 @@ export default function HomeView({ docs, usage, cloud, tenantName, go }: { docs:
       ? { text: `${usage?.plan?.name ?? "요금제를 아직 고르지 않았어요"} · ${STATUS_LABEL[status]}`, cta: status === "none" ? "무료 체험 시작" : "구독하고 계속 쓰기", warn: true }
       : trialDays !== null
         ? { text: `${usage!.plan!.name} 무료 체험 ${trialDays}일 남음 (${date(usage?.expiresAt)} 종료)`, cta: trialDays <= 3 ? "구독 확정하기" : null, warn: trialDays <= 3 }
-        : { text: `${usage!.plan!.name} · 이번 기간 ${usage!.content.used}/${usage!.content.limit ?? "무제한"}편 사용${status === "active" ? ` · 다음 결제 ${date(usage?.expiresAt)}` : ""}`, cta: null, warn: false };
+        : { text: `${usage!.plan!.name} · 이번 기간 ${usage!.content.used}/${usage!.content.limit ?? "무제한"}편 사용${status === "active" && usage?.expiresAt ? ` · 다음 결제 ${date(usage.expiresAt)}` : ""}`, cta: null, warn: false };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

@@ -39,7 +39,7 @@ export function tenantStyleBlock(t: TenantProfile) {
   ];
   if (p) {
     parts.push(
-      "[기존 블로그 글에서 분석한 문체 — 이 습관을 따르되, 공통 [금지] 규칙과 사실 정확성 규칙이 항상 우선한다]",
+      "[기존 블로그 글에서 분석한 문체 — 이 습관을 따르되, 공통 [금지]·[문단] 규칙과 사실 정확성 규칙이 항상 우선한다. 줄바꿈 습관은 따르지 않는다]",
       line("말투", p.tone),
       line("자주 쓰는 종결", p.sentenceEndings),
       line("도입부", p.introPattern),

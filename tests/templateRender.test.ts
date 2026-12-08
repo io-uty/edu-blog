@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assignLine, fillSlots, lineOf, normalize, pickLine, wrap, type CardTemplate, type TplLayer } from "@/lib/templateRender";
 import type { ImageCopy } from "@/lib/imageCopy";
+import { LINE_META } from "@/config/templateMeta";
 
 const box = { x: 0, y: 0, w: 100, h: 40 };
 const t = (z: number, role: "title" | "eyebrow" | "sub" | "body", idx: number): TplLayer => ({ z, type: "text", box, px: 30, color: "#000", bold: false, align: "left", role, idx });
@@ -30,7 +31,7 @@ describe("템플릿 라인", () => {
     id: `${deck}/${String(n).padStart(2, "0")}`, deck, slide_no: n, text_count: bodies + 1, preview_url: null,
     layers: [{ ...t(1, "title", 0), raw } as TplLayer, ...Array.from({ length: bodies }, (_, i) => t(10 + i, "body", i))],
   });
-  const tpls = [slide("a", 1, 0), slide("a", 2, 2), slide("a", 3, 4), slide("a", 4, 0), slide("b", 1, 0, "중간고사 영어 내신"), slide("b", 2, 2), slide("b", 3, 2)];
+  const tpls = [slide("a", 1, 0), slide("a", 2, 2), slide("a", 3, 4), slide("a", 4, 0), slide("b", 1, 0, "중간고사 영어 내신"), slide("b", 2, 2), slide("b", 3, 2), slide("b", 4, 0)];
   const item = (id: string, kind: "thumbnail" | "section", sectionIndex: number | null, n: number): { id: string; kind: "thumbnail" | "section"; sectionIndex: number | null; copy: ImageCopy; templateId?: string } => ({
     id, kind, sectionIndex, copy: { ...copy, points: Array.from({ length: n }, (_, i) => `p${i}`) },
   });
@@ -51,7 +52,37 @@ describe("템플릿 라인", () => {
 
   it("글 내용과 겹치는 라인을 고른다", () => {
     const exam = items.map((i) => ({ ...i, copy: { ...i.copy, title: ["영어 내신", "중간고사"], points: ["a", "b"] } }));
-    expect(pickLine(exam, tpls)).toBe("b");
+    expect(pickLine(exam, tpls)?.deck).toBe("b");
+  });
+
+  it("글 목적 유형이 라인 메타데이터와 맞으면 낱말 겹침보다 앞선다", () => {
+    // b 는 예시 문구("영어 내신")가 겹치지만, 모집 홍보 글이면 모집 라인(untitled-15)을 고른다
+    const recruit = [...tpls, slide("untitled-15", 1, 0), slide("untitled-15", 2, 2), slide("untitled-15", 3, 2), slide("untitled-15", 4, 0)]; // b 와 같은 모양
+    const exam = items.map((i) => ({ ...i, copy: { ...i.copy, title: ["영어 내신", "중간고사"], points: ["a", "b"] } }));
+    const got = pickLine(exam, recruit, [{ kind: "모집 홍보", score: 5 }]);
+    expect(got?.deck).toBe("untitled-15");
+    expect(got?.reason).toContain("모집 홍보");
+  });
+
+  it("부 유형 여러 개가 맞는 라인보다 주 유형이 맞는 라인을 고른다(실측: 커리큘럼 소개 글)", () => {
+    const decks = ["145073", "untitled-16", "untitled-13", "143168"].flatMap((d) => [slide(d, 1, 0), slide(d, 2, 2), slide(d, 3, 4)]);
+    const kinds = [{ kind: "커리큘럼 소개", score: 6.5 }, { kind: "학부모 안내", score: 5.5 }, { kind: "시험 분석", score: 3.5 }] as const;
+    const got = pickLine(items, decks, [...kinds]);
+    expect(LINE_META[got!.deck].kinds[0]).toBe("커리큘럼 소개");
+  });
+
+  it("본문 칸이 좀 남더라도 같은 장을 연달아 쓰지 않는다(실측: 소주제 3장이 모두 같은 장)", () => {
+    // 가운데 장: 2칸 하나, 5칸 둘. 항목 2개짜리 소주제 셋 → 2칸 장만 세 번 쓰지 않는다
+    const deck = [slide("c", 1, 0), slide("c", 2, 5), slide("c", 3, 5), slide("c", 4, 2), slide("c", 5, 0)];
+    const three = [0, 1, 2].map((i) => item(`s${i}`, "section", i, 2));
+    const ids = assignLine(three, deck, "c").map((i) => i.templateId);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("그림 속 나이대가 글 대상과 다른 라인(유아 등원)은 유형이 맞아도 고르지 않는다", () => {
+    const decks = ["143170", "145817"].flatMap((d) => [slide(d, 1, 0), slide(d, 2, 2), slide(d, 3, 4)]);
+    const k = [{ kind: "학부모 안내" as const, score: 6 }];
+    expect(pickLine(items, decks, k, ["중등"])?.deck).toBe("145817");
   });
 
   it("본문 자리가 항목의 두 배면 항목/설명 짝으로 채운다", () => {

@@ -2,6 +2,8 @@
 // 이미 만들어진 이미지 문구(ImageCopy)로 채운다. 새 LLM 호출 없음. 브라우저 전용(fillSlots 만 순수 함수).
 import { tidyCopy, type ImageCopy } from "./imageCopy";
 import { TEMPLATE_FONTS } from "./templateFonts";
+import type { Age, KindScore } from "./contentKind";
+import { LINE_META } from "@/config/templateMeta";
 
 type Box = { x: number; y: number; w: number; h: number; rot?: number }; // rot: 시계 방향 각도(도)
 /** 템플릿별 편집 범위(card_templates.layers 에 넣는다). 로고·브랜드 요소를 고정·보호할 때 쓴다. 없으면 자유롭게 고친다. */
@@ -326,7 +328,7 @@ let list: Promise<CardTemplate[]> | null = null;
 /** 템플릿 목록(한 번만 받아 둔다). 실패하면 빈 목록 — 기본 디자인으로 그린다. */
 export function loadTemplates(): Promise<CardTemplate[]> {
   list ??= fetch("/api/templates")
-    .then((r) => (r.ok ? r.json() : { templates: [] }))
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((j) => j.templates ?? [])
     .catch(() => {
       list = null;
@@ -370,6 +372,9 @@ export function fitCost(tpl: CardTemplate, copy: ImageCopy): number {
   return cost + Math.max(0, (copy.items.length || copy.points.filter(Boolean).length) - bodies);
 }
 
+// 같은 장을 한 번 더 쓰는 비용. 빈 본문 자리 3개(3점씩)보다 크게: 같은 카드가 연달아 나오는 것보다 빈칸 몇 개가 낫다(실측: 소주제 3장이 모두 같은 장)
+const REUSE = 10;
+
 const order = (a: Slot, b: Slot) => (a.kind === "thumbnail" ? -1 : b.kind === "thumbnail" ? 1 : (a.sectionIndex ?? 0) - (b.sectionIndex ?? 0));
 
 /** templateId 가 비어 있는 이미지에 라인의 슬라이드를 배정한다. 썸네일은 표지(첫 장), 소주제는 가운데 장 중 문구가 가장 잘 맞고 덜 겹치는 것. */
@@ -383,7 +388,7 @@ export function assignLine<T extends Slot>(items: T[], templates: CardTemplate[]
   const pick = new Map<string, string>();
   for (const it of [...items].sort(order)) {
     if (it.templateId) continue;
-    const cost = (t: CardTemplate) => fitCost(t, it.copy) + (used.get(t.id) ?? 0) * 4; // 같은 장 반복은 피한다
+    const cost = (t: CardTemplate) => fitCost(t, it.copy) + (used.get(t.id) ?? 0) * REUSE; // 같은 장 반복은 피한다
     const best = (it.kind === "thumbnail" ? [slides[0]] : middle).reduce((a, b) => (cost(b) < cost(a) ? b : a));
     used.set(best.id, (used.get(best.id) ?? 0) + 1);
     pick.set(it.id, best.id);
@@ -393,24 +398,37 @@ export function assignLine<T extends Slot>(items: T[], templates: CardTemplate[]
 
 const bigrams = (s: string) => new Set(s.split(/[^가-힣a-zA-Z0-9]+/).flatMap((w) => Array.from({ length: Math.max(0, w.length - 1) }, (_, i) => w.slice(i, i + 2))));
 
-/** 글에 가장 잘 맞는 라인: 문구 양이 잘 맞고(빈 자리·겹침 적게), 원본 예시 문구와 낱말이 많이 겹치는 덱 */
-export function pickLine(items: Slot[], templates: CardTemplate[]): string | null {
+/**
+ * 글에 가장 잘 맞는 라인: 글의 목적 유형(kinds)과 라인 메타데이터가 맞고, 문구 양이 잘 맞으며(빈 자리·겹침 적게), 원본 예시 문구와 낱말이 겹치는 덱.
+ * 맞는 유형이 없으면 범용 라인이 앞선다. reason: 고른 이유(내부 기록용).
+ */
+export function pickLine(items: Slot[], templates: CardTemplate[], kinds: KindScore[] = [], ages: Age[] = []): { deck: string; reason: string } | null {
   if (!items.length || !templates.length) return null;
   const words = bigrams(items.flatMap((i) => [...i.copy.title, i.copy.sub, i.copy.eyebrow, ...i.copy.items.map((x) => x.label)]).join(" "));
   const seed = [...items[0].id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  let best: string | null = null;
+  let best: { deck: string; reason: string } | null = null;
   let bestScore = Infinity;
   for (const deck of [...new Set(templates.map((t) => t.deck))]) {
     const placed = assignLine(items.map((i) => ({ ...i, templateId: undefined })), templates, deck);
-    const ids = placed.filter((i) => i.kind === "section").map((i) => i.templateId);
-    const cost = placed.reduce((s, i) => s + fitCost(templates.find((t) => t.id === i.templateId)!, i.copy), 0) + (ids.length - new Set(ids).size) * 4;
+    const ids = placed.map((i) => i.templateId); // 표지를 소주제에 다시 쓰는 것도 반복(슬라이드 2장짜리 라인)
+    const cost = placed.reduce((s, i) => s + fitCost(templates.find((t) => t.id === i.templateId)!, i.copy), 0) + (ids.length - new Set(ids).size) * REUSE * 3; // 라인을 고를 때는 반복을 더 무겁게: 슬라이드가 모자란 라인(학사일정 2장 등)을 피한다
     const raw = bigrams(templates.filter((t) => t.deck === deck).flatMap((t) => t.layers.map((l) => (l.type === "text" ? l.raw ?? "" : ""))).join(" "));
     const overlap = [...raw].filter((b) => words.has(b)).length;
+    const meta = LINE_META[deck];
+    const hits = kinds.filter((k) => meta?.kinds.includes(k.kind));
+    // 라인이 앞에 둔 유형일수록, 글의 주 유형일수록 더 잘 맞는다(부 유형 여러 개가 주 유형 하나를 이기지 않게)
+    const match = hits.reduce((s, k) => s + k.score * (1 - meta!.kinds.indexOf(k.kind) * 0.2) * (k === kinds[0] ? 1 : 0.4), 0) + (meta?.general ? 0.5 : 0);
+    // 그림 속 나이대가 글 대상과 전혀 겹치지 않는 라인(중등 글에 유아 등원 라인 등)은 뒤로
+    const offAge = !!meta?.ages && ages.length > 0 && !meta.ages.some((a) => ages.includes(a));
+    // 메타데이터가 있는데 유형이 하나도 안 맞는 라인: 글자 자리만 잘 맞는다고 뽑히지 않게(실측: 칸 1개짜리 '진로 체험' 라인이 학부모 안내 글에 뽑힘)
+    const offKind = !!meta && kinds.length > 0 && !hits.length && !meta.general;
     const jitter = ([...deck].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, seed) % 100) / 1000; // 점수가 같으면 글마다 다른 라인
-    const score = cost - overlap * 0.5 + jitter;
+    // 유형 가중치는 4장 합계 글자 맞춤(빈 자리·반복 비용, 보통 20~40)보다 커야 글 목적이 앞선다(실측: ×1.5 일 때 유형이 다른 라인이 뽑힘)
+    const score = cost - overlap * 0.5 - match * 3 + (offAge ? 40 : 0) + (offKind ? 15 : 0) + jitter; // 대상이 다르면 사실상 제외(다른 라인이 없을 때만)
     if (score < bestScore) {
       bestScore = score;
-      best = deck;
+      const why = hits.length ? `유형 ${hits.map((k) => k.kind).join("·")}` : meta?.general ? "맞는 유형 없음 → 범용 라인" : meta ? "유형 안 맞음" : "유형 정보 없음";
+      best = { deck, reason: `${why}${offAge ? " / 대상 학령 다름" : ""} / 글자 맞춤 ${cost.toFixed(1)} / 낱말 겹침 ${overlap}` };
     }
   }
   return best;

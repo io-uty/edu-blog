@@ -41,6 +41,7 @@ import { getPhoto, listPhotoIds, pickPhoto, shrinkFile } from "@/lib/photos";
 import { MAX_RECENT, postExcerpt } from "@/lib/prompt/tenant";
 import { autoLayout, normalizeLayout } from "@/lib/imageRender";
 import { assignLine, deckOf, hasHiddenTemplate, layerPhotoKey, lineOf, loadTemplates, pickLine } from "@/lib/templateRender";
+import { audienceOf, classifyContent } from "@/lib/contentKind";
 
 export type Route =
   | { name: "home" }
@@ -335,11 +336,20 @@ export default function Studio() {
       const ids = new Set(templates.map((t) => t.id));
       const def = deckOf(settings.image.templateId);
       const active = def && templates.some((t) => t.deck === def) ? def : null; // 숨긴 덱이 기본값이면 쓰지 않는다
+      const doc = docsRef.current.find((x) => x.id === docId);
+      const kinds = doc ? classifyContent(doc.draft, doc.plan?.content_types) : [];
+      const ages = doc ? audienceOf(doc.draft, doc.topic) : [];
       patchImages(docId, (imgs) => {
         // 운영자가 숨긴 템플릿을 쓰던 글은 쓸 수 있는 라인으로 다시 맞춘다(그대로 두면 조용히 기본 디자인으로 그려진다)
         const reset = deck !== undefined || hasHiddenTemplate(imgs, ids);
         const base = reset ? imgs.map((i) => ({ ...i, templateId: pin?.id === i.id ? pin.templateId : undefined })) : imgs;
-        const d = !reset ? lineOf(imgs) : (deck ?? active ?? pickLine(base, templates));
+        let d = !reset ? lineOf(imgs) : (deck ?? active);
+        if (reset && !d) {
+          // 글 목적(유형)에 맞는 라인을 자동으로. 고른 이유는 콘솔에 남긴다(내부 기록)
+          const got = pickLine(base, templates, kinds, ages);
+          if (got) console.info("[template-line]", docId, got.deck, got.reason, kinds.slice(0, 3), ages);
+          d = got?.deck ?? null;
+        }
         return d ? assignLine(base, templates, d) : imgs;
       });
     },
