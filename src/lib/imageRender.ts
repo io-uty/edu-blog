@@ -1,6 +1,6 @@
 // 1:1 블로그 이미지를 Canvas로 그린다. 글자·로고·체크 항목은 모두 코드로 렌더링하고,
 // 일러스트(선택)는 이미지로 받아 배치만 한다. 브라우저 전용.
-// 카드뉴스 템플릿은 3종: 클립 노트(종이+클립), 파일 폴더(폴더+폴라로이드+정보표), 말풍선(빛 번짐+유리 말풍선).
+// 카드뉴스 템플릿은 3종(사람이 손으로 꾸민 느낌의 파스텔 디자인): 클립 노트(학습 팁 공책), 파일 폴더(분석 리포트), 말풍선(학원 소식 알림판).
 import type { ImageCopy, ImageKind } from "./imageCopy";
 import type { ImageDesign, ImageLayout } from "./settings";
 
@@ -187,43 +187,225 @@ function paperclip(ctx: Ctx, x: number, y: number, scale: number, deg: number, c
   ctx.restore();
 }
 
-/** 넘김 표시 » */
-function chevrons(ctx: Ctx, x: number, y: number, color: string) {
-  ctx.save();
+// ---------- 손그림 소품: 디자이너가 손으로 꾸민 느낌(살짝 흔들리는 선, 테이프, 형광펜, 낙서 별) ----------
+// 장식은 글 내용과 상관없는 그림을 넣지 않고, 종이·필기구 소품과 도형만 쓴다.
+
+const PASTEL = { sky: "#CFE6F4", mint: "#D4EDC8", coral: "#F8BBA8", butter: "#FCE7A4", cream: "#FFFDF6" };
+
+/** 같은 카드는 늘 같은 모양, 카드마다 조금씩 다른 손맛(기울기·흔들림) */
+const seedOf = (c: ImageCopy) => [...(c.title.join("") + c.sub + c.eyebrow)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 17) % 2147483646 + 1;
+
+function pen(ctx: Ctx, color: string, w: number) {
   ctx.strokeStyle = color;
-  ctx.lineWidth = 9;
+  ctx.lineWidth = w;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  for (const dx of [0, 28]) {
-    ctx.beginPath();
-    ctx.moveTo(x + dx, y - 17);
-    ctx.lineTo(x + dx + 17, y);
-    ctx.lineTo(x + dx, y + 17);
-    ctx.stroke();
-  }
+}
+
+/** 물결 밑줄 */
+function squiggle(ctx: Ctx, x: number, y: number, w: number, rnd: () => number, color: string, lw = 5) {
+  ctx.save();
+  pen(ctx, color, lw);
+  ctx.beginPath();
+  const n = Math.max(3, Math.round(w / 40));
+  const step = w / n;
+  ctx.moveTo(x, y);
+  for (let i = 0; i < n; i++) ctx.quadraticCurveTo(x + step * (i + 0.5), y + (i % 2 ? 9 : -9) + (rnd() - 0.5) * 4, x + step * (i + 1), y + (rnd() - 0.5) * 3);
+  ctx.stroke();
   ctx.restore();
 }
 
-/** 네 갈래 반짝임 */
-function star(ctx: Ctx, x: number, y: number, s: number) {
+/** 손으로 두른 동그라미(끝이 살짝 겹친다) */
+function handCircle(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, rnd: () => number, color: string, lw = 4) {
+  ctx.save();
+  pen(ctx, color, lw);
+  ctx.beginPath();
+  const a0 = rnd() * Math.PI * 2;
+  const ph = rnd() * 6;
+  for (let i = 0, t = 0; t <= Math.PI * 2 + 0.5; i++, t = i * 0.08) {
+    const k = 1 + 0.05 * Math.sin(t * 2 + ph) + t * 0.012;
+    const px = cx + Math.cos(a0 + t) * rx * k;
+    const py = cy + Math.sin(a0 + t) * ry * k;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 낙서 별(꼭짓점 길이가 조금씩 다르다) */
+function doodleStar(ctx: Ctx, x: number, y: number, r: number, rnd: () => number, color: string, fill?: string) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.shadowColor = "rgba(255,255,255,0.95)";
-  ctx.shadowBlur = s * 0.6;
+  ctx.rotate((rnd() - 0.5) * 0.5);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const len = (i % 2 ? r * 0.46 : r) * (0.9 + rnd() * 0.18);
+    if (i === 0) ctx.moveTo(Math.cos(a) * len, Math.sin(a) * len);
+    else ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+  }
+  ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  pen(ctx, color, Math.max(3, r * 0.11));
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 반짝이(네 갈래 선) */
+function sparkle(ctx: Ctx, x: number, y: number, s: number, color: string) {
+  ctx.save();
+  ctx.translate(x, y);
+  pen(ctx, color, 3.5);
   ctx.beginPath();
   ctx.moveTo(0, -s);
   ctx.quadraticCurveTo(0, 0, s, 0);
   ctx.quadraticCurveTo(0, 0, 0, s);
   ctx.quadraticCurveTo(0, 0, -s, 0);
   ctx.quadraticCurveTo(0, 0, 0, -s);
-  ctx.fill();
-  // 가늘고 긴 빛줄기
-  ctx.globalAlpha = 0.55;
-  ctx.fillRect(-s * 2.4, -1, s * 4.8, 2);
-  ctx.fillRect(-1, -s * 2, 2, s * 4);
+  ctx.stroke();
   ctx.restore();
 }
+
+/** 마스킹 테이프(양끝이 뜯긴 반투명 띠) */
+function tape(ctx: Ctx, cx: number, cy: number, w: number, h: number, deg: number, color: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((deg * Math.PI) / 180);
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, -h / 2);
+  ctx.lineTo(w / 2, -h / 2);
+  for (let i = 1; i <= 6; i++) ctx.lineTo(w / 2 + (i % 2 ? -6 : 0), -h / 2 + (h * i) / 6);
+  for (let i = 6; i >= 0; i--) ctx.lineTo(-w / 2 + (i % 2 ? 6 : 0), -h / 2 + (h * i) / 6);
+  ctx.closePath();
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = color;
+  ctx.shadowColor = "rgba(0,0,0,0.08)";
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(-w / 2 + 10, -h / 2 + 5, w - 20, h * 0.2);
+  ctx.restore();
+}
+
+/** 형광펜으로 한 번 그은 자국(글자 뒤에 깐다) */
+function highlighter(ctx: Ctx, x: number, y: number, w: number, h: number, rnd: () => number, color: string) {
+  const j = () => (rnd() - 0.5) * 7;
+  ctx.save();
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - 8 + j(), y + h * 0.12 + j());
+  ctx.lineTo(x + w + 8 + j(), y + j());
+  ctx.lineTo(x + w + 2 + j(), y + h + j());
+  ctx.lineTo(x - 4 + j(), y + h * 0.96 + j());
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 손으로 그린 화살표(휘어진 줄 + 머리) */
+function handArrow(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, bend: number, color: string, lw = 4.5) {
+  const cx = (x1 + x2) / 2 - (y2 - y1) * bend;
+  const cy = (y1 + y2) / 2 + (x2 - x1) * bend;
+  ctx.save();
+  pen(ctx, color, lw);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(cx, cy, x2, y2);
+  ctx.stroke();
+  const a = Math.atan2(y2 - cy, x2 - cx);
+  ctx.beginPath();
+  ctx.moveTo(x2 - 20 * Math.cos(a - 0.5), y2 - 20 * Math.sin(a - 0.5));
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x2 - 20 * Math.cos(a + 0.5), y2 - 20 * Math.sin(a + 0.5));
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 손그림 체크박스(네모가 살짝 비뚤고, 체크가 칸 밖으로 삐져나온다) */
+function handCheck(ctx: Ctx, x: number, y: number, s: number, rnd: () => number, ink: string, mark: string) {
+  const j = () => (rnd() - 0.5) * 3;
+  ctx.save();
+  pen(ctx, ink, 3);
+  ctx.beginPath();
+  ctx.moveTo(x + j(), y + j());
+  ctx.lineTo(x + s + j(), y + j());
+  ctx.lineTo(x + s + j(), y + s + j());
+  ctx.lineTo(x + j(), y + s + j());
+  ctx.closePath();
+  ctx.stroke();
+  pen(ctx, mark, 5);
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.15, y + s * 0.5);
+  ctx.lineTo(x + s * 0.42, y + s * 0.82);
+  ctx.lineTo(x + s * 1.1, y - s * 0.18);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 기울인 종이 한 장(부드러운 그림자). draw 는 종이 가운데를 원점으로 한 좌표에서 그린다(줄·여백선 등) */
+function paperSheet(ctx: Ctx, x: number, y: number, w: number, h: number, deg: number, fill: string, draw?: () => void) {
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  ctx.shadowColor = "rgba(70,45,20,0.16)";
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 8;
+  rr(ctx, -w / 2, -h / 2, w, h, 6);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  draw?.();
+  ctx.restore();
+}
+
+/** 가장자리 띠에만 흩뿌린 작은 색 점·세모·짧은 선(가운데 글 자리는 비운다) */
+function confetti(ctx: Ctx, rnd: () => number, colors: string[], n = 22) {
+  ctx.save();
+  for (let i = 0; i < n; i++) {
+    const side = i % 4;
+    const along = 40 + rnd() * (SIZE - 80);
+    const depth = 24 + rnd() * 60;
+    const x = side === 0 ? along : side === 1 ? SIZE - depth : side === 2 ? along : depth;
+    const y = side === 0 ? depth : side === 1 ? along : side === 2 ? SIZE - depth : along;
+    const col = colors[i % colors.length];
+    const s = 7 + rnd() * 6;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rnd() * Math.PI);
+    ctx.fillStyle = col;
+    if (i % 3 === 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (i % 3 === 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s, s * 0.8);
+      ctx.lineTo(-s, s * 0.8);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      rr(ctx, -s, -3, s * 2, 6, 3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+/** 제목·본문 글자색: 학원 제목색이 충분히 어두우면 그 색, 아니면 따뜻한 먹색 */
+const inkOf = (d: ImageDesign) => (/^#[0-9a-f]{6}$/i.test(d.primary) && luminance(d.primary) < 0.25 ? d.primary : "#2E2A26");
+/** 형광펜 색(강조색을 파스텔로) */
+const markerOf = (d: ImageDesign) => mix(hiColor(d), "#FFFFFF", 0.25);
+/** 강조할 제목 줄(지정이 없으면 마지막 줄) */
+const hiLine = (c: ImageCopy, n: number) => (c.highlight >= 0 && c.highlight < n ? c.highlight : n - 1);
 
 /** 밝은 색은 같은 색 계열을 유지한 채 흰 글자가 읽힐 만큼만 어둡게 한다(검정으로 바꾸지 않음). */
 export function deepen(hex: string, maxLum = 0.42) {
@@ -269,152 +451,148 @@ export function variantDesign(kind: ImageKind, sectionIndex: number | null, d: I
   return { ...d, bg: mix(d.accent, "#ffffff", 0.3) };
 }
 
-// ---------- 1. 클립 노트: 줄무늬 바탕(또는 사진) 위 겹친 종이 + 클립, 제목은 색 박스 라벨 ----------
+// ---------- 1. 클립 노트(학습 팁 노트): 모눈 바탕 위 겹친 공책 종이 + 클립·테이프, 형광펜 제목, 손그림 체크리스트 ----------
 
 const EDGE = 72;
 
 function layoutClip(ctx: Ctx, r: RenderInput) {
   const { copy: c, design: d } = r;
-  const ink = "#2B2B2B";
-  if (r.illustration) drawCover(ctx, r.illustration);
-  else {
-    const base = mix(d.bg, "#ECECEC", 0.6);
-    ctx.fillStyle = base;
+  const rnd = seeded(seedOf(c));
+  const ink = inkOf(d);
+  const mark = pointColor(d);
+  if (r.illustration) {
+    drawCover(ctx, r.illustration);
+    ctx.fillStyle = "rgba(255,250,240,0.16)";
     ctx.fillRect(0, 0, SIZE, SIZE);
-    ctx.fillStyle = mix(base, "#000000", 0.05);
-    for (let x = 6; x < SIZE; x += 16) ctx.fillRect(x, 0, 3, SIZE);
+  } else {
+    ctx.fillStyle = mix(d.bg, "#FFFFFF", 0.3);
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    ctx.fillStyle = "rgba(110,165,205,0.16)";
+    for (let g = 18; g < SIZE; g += 36) {
+      ctx.fillRect(g, 0, 1.5, SIZE);
+      ctx.fillRect(0, g, SIZE, 1.5);
+    }
+    grain(ctx, 0.03, 5);
   }
 
   const X = 92;
-  const Y = 96;
+  const Y = 104;
   const W = SIZE - X * 2;
-  const H = SIZE - Y - 104;
-  const sheet = (dx: number, dy: number, deg: number, fill: string) => {
-    ctx.save();
-    ctx.translate(X + W / 2 + dx, Y + H / 2 + dy);
-    ctx.rotate((deg * Math.PI) / 180);
-    ctx.shadowColor = "rgba(0,0,0,0.14)";
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    rr(ctx, -W / 2, -H / 2, W, H, 10);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = ink;
-    ctx.stroke();
-    ctx.restore();
-  };
-  sheet(14, 26, 1.3, "#D6D6D6");
-  sheet(-6, 12, -0.9, "#EFEFEF");
-  sheet(0, 0, 0, "#FFFFFF");
+  const H = SIZE - Y - 110;
+  // 뒤에 비치는 하늘색 종이 조각 + 앞의 공책 종이(가로줄·빨간 여백선)
+  paperSheet(ctx, X + 14, Y + 20, W, H, 2.4, mix(PASTEL.sky, "#FFFFFF", 0.15));
+  paperSheet(ctx, X, Y, W, H, -0.7, PASTEL.cream, () => {
+    ctx.fillStyle = "rgba(110,165,205,0.22)";
+    for (let ly = -H / 2 + 150; ly < H / 2 - 30; ly += 62) ctx.fillRect(-W / 2 + 24, ly, W - 48, 2);
+    ctx.fillStyle = mix(mark, "#FFFFFF", 0.45);
+    ctx.fillRect(-W / 2 + 70, -H / 2, 2.5, H);
+  });
 
   const cx = SIZE / 2;
-  const innerW = W - 150;
+  const innerW = W - 170;
   const rows = rowsOf(c);
   const tl = c.title.filter(Boolean).slice(0, 3);
   const kicker = tl.length === 3 ? tl[0] : "";
-  const boxed = tl.length === 3 ? tl.slice(1) : tl;
+  const main = tl.length === 3 ? tl.slice(1) : tl;
 
   // 크기 재기
   ctx.letterSpacing = "-3px";
-  const boxMax = rows.length ? 96 : boxed.length === 1 ? 168 : 146;
-  const bs = Math.min(...boxed.map((l) => fit(ctx, l, 900, innerW - 80, boxMax, 52)));
+  const tMax = rows.length ? 100 : main.length === 1 ? 168 : 140;
+  const ts = Math.min(...main.map((l) => fit(ctx, l, 900, innerW - 40, tMax, 52)));
   ctx.letterSpacing = "-1px";
-  const ks = kicker ? fit(ctx, kicker, 800, innerW, rows.length ? 48 : 64, 34) : 0;
+  const ks = kicker ? fit(ctx, kicker, 800, innerW, rows.length ? 46 : 60, 34) : 0;
   ctx.letterSpacing = "0px";
   const ss = c.sub ? fit(ctx, c.sub, 500, innerW, 38, 26) : 0;
-  const boxH = bs * 1.2;
-  const rowH = rows.length ? Math.min(74, 300 / rows.length) : 0;
-  const total =
-    (kicker ? ks * 1.15 + 26 : 0) + boxed.length * boxH - (boxed.length - 1) * 6 + (ss ? 46 + ss : 0) + (rows.length ? 44 + rows.length * rowH : 0);
-  let y = Math.max(Y + 150, Y + 40 + (H - total) / 2);
+  const lineH = ts * 1.18;
+  const rowH = rows.length ? Math.min(76, 300 / rows.length) : 0;
+  const total = (kicker ? ks * 1.15 + 22 : 0) + main.length * lineH + 26 + (ss ? 40 + ss : 0) + (rows.length ? 50 + rows.length * rowH : 0);
+  let y = Math.max(Y + 150, Y + 50 + (H - total) / 2);
 
-  // 맨 위 작은 표기
+  // 왼쪽 위 이름표(살짝 기운 노란 라벨)
   const tag = (c.eyebrow || d.label).trim();
+  if (tag) {
+    ctx.save();
+    ctx.font = font(700, 28);
+    const label = ellipsize(ctx, tag, innerW - 200);
+    const tw = ctx.measureText(label).width + 44;
+    ctx.translate(X + 150 + tw / 2, Y + 76);
+    ctx.rotate((-2.5 * Math.PI) / 180);
+    rr(ctx, -tw / 2, -26, tw, 52, 26);
+    ctx.fillStyle = markerOf(d);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, 2);
+    ctx.restore();
+  }
+  doodleStar(ctx, X + W - 96, Y + 84, 30, rnd, ink, PASTEL.butter);
+  sparkle(ctx, X + W - 150, Y + 128, 13, ink);
+
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  if (tag) {
-    ctx.font = font(600, 30);
-    ctx.letterSpacing = "2px";
-    ctx.fillStyle = ink;
-    ctx.fillText(ellipsize(ctx, tag, innerW), cx, Y + 96);
-    ctx.letterSpacing = "0px";
-  }
-
   if (kicker) {
     ctx.font = font(800, ks);
     ctx.letterSpacing = "-1px";
-    ctx.fillStyle = ink;
+    ctx.fillStyle = mix(ink, "#FFFFFF", 0.2);
     ctx.fillText(kicker, cx, y + ks * 0.92);
     ctx.letterSpacing = "0px";
-    y += ks * 1.15 + 26;
+    y += ks * 1.15 + 22;
   }
 
-  // 제목: 한 줄씩 색 박스(살짝 기울여 겹친다)
-  const tints = [mix(d.point, "#FFFFFF", 0.84), mix(d.accent, "#FFFFFF", 0.72)];
-  boxed.forEach((line, i) => {
-    ctx.font = font(900, bs);
+  // 제목: 강조 줄 뒤에 형광펜, 마지막 줄 아래 물결 밑줄
+  const hi = hiLine(c, main.length) - (kicker ? 1 : 0);
+  main.forEach((line, i) => {
+    ctx.font = font(900, ts);
     ctx.letterSpacing = "-3px";
-    const bw = ctx.measureText(line).width + 84;
-    ctx.save();
-    ctx.translate(cx, y + boxH / 2);
-    ctx.rotate(((i % 2 === 0 ? -1.4 : 0.5) * Math.PI) / 180);
-    rr(ctx, -bw / 2, -boxH / 2, bw, boxH, 12);
-    ctx.fillStyle = tints[i % 2];
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = ink;
-    ctx.stroke();
+    const w = ctx.measureText(line).width;
+    if (i === hi) highlighter(ctx, cx - w / 2, y + ts * 0.5, w, ts * 0.52, rnd, markerOf(d));
     ctx.fillStyle = ink;
-    ctx.textBaseline = "middle";
-    ctx.fillText(line, 0, bs * 0.05);
-    ctx.restore();
+    ctx.fillText(line, cx, y + ts * 0.9);
     ctx.letterSpacing = "0px";
-    y += boxH - 6;
+    if (i === main.length - 1 && i !== hi) squiggle(ctx, cx - w / 2, y + ts * 1.08, w, rnd, mark, 5);
+    y += lineH;
   });
-  y += 6;
+  y += 26;
 
   if (ss) {
     ctx.font = font(500, ss);
-    ctx.fillStyle = "#3A3A3A";
-    ctx.fillText(c.sub, cx, y + 46 + ss * 0.9);
-    y += 46 + ss;
+    ctx.fillStyle = mix(ink, "#FFFFFF", 0.25);
+    ctx.fillText(c.sub, cx, y + 20 + ss * 0.9);
+    y += 40 + ss;
   }
 
-  // 항목: 네모 체크 + 라벨 + 설명(한 줄)
+  // 항목: 손그림 체크 + 라벨 + 설명(한 줄), 점선 구분
   if (rows.length) {
-    y += 44;
-    const bx = X + 96;
-    const bw = W - 192;
+    y += 50;
+    const bx = X + 110;
+    const bw = W - 210;
     ctx.textAlign = "left";
     rows.forEach((it, i) => {
       const ry = y + i * rowH;
       const mid = ry + rowH / 2;
       if (i > 0) {
-        ctx.fillStyle = "rgba(43,43,43,0.14)";
-        ctx.fillRect(bx, ry, bw, 2);
+        ctx.save();
+        ctx.setLineDash([6, 9]);
+        pen(ctx, mix(ink, "#FFFFFF", 0.7), 2);
+        ctx.beginPath();
+        ctx.moveTo(bx, ry);
+        ctx.lineTo(bx + bw, ry);
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = ink;
-      rr(ctx, bx, mid - 14, 28, 28, 6);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(bx + 6, mid);
-      ctx.lineTo(bx + 12, mid + 7);
-      ctx.lineTo(bx + 23, mid - 7);
-      ctx.stroke();
-      const tx = bx + 52;
+      handCheck(ctx, bx, mid - 14, 28, rnd, ink, mark);
+      const tx = bx + 56;
       ctx.textBaseline = "middle";
       ctx.font = font(800, 32);
-      const label = ellipsize(ctx, it.label, bw - 52);
+      const label = ellipsize(ctx, it.label, bw - 56);
       ctx.fillStyle = ink;
       ctx.fillText(label, tx, mid + 1);
       if (it.detail) {
         const lw = ctx.measureText(label).width + 18;
         ctx.font = font(500, 27);
-        ctx.fillStyle = "#6B6B6B";
-        ctx.fillText(ellipsize(ctx, it.detail, bw - 52 - lw), tx + lw, mid + 2);
+        ctx.fillStyle = mix(ink, "#FFFFFF", 0.4);
+        ctx.fillText(ellipsize(ctx, it.detail, bw - 56 - lw), tx + lw, mid + 2);
       }
       ctx.textBaseline = "alphabetic";
     });
@@ -422,22 +600,26 @@ function layoutClip(ctx: Ctx, r: RenderInput) {
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
-  chevrons(ctx, X + W - 112, Y + H - 72, "#A3A3A3");
+  handArrow(ctx, X + W - 200, Y + H - 62, X + W - 92, Y + H - 78, 0.18, mix(ink, "#FFFFFF", 0.35));
   if (d.footer && r.logo) drawLogo(ctx, r.logo, X + 64, Y + H - 92, 40, "left");
-  paperclip(ctx, X + 40, Y - 22, 1.15, -26, "#8E8E8E");
+  tape(ctx, X + W - 40, Y + 4, 150, 42, 38, PASTEL.mint);
+  paperclip(ctx, X + 40, Y - 22, 1.15, -26, "#9A9A9A");
 }
 
-// ---------- 2. 파일 폴더: 크림 종이 위 학원 색 폴더, 왼쪽 색인 탭, 폴라로이드 사진, 정보 표 ----------
+// ---------- 2. 파일 폴더(분석 리포트): 크림 바탕 위 파스텔 폴더, 색색 색인 탭, 위로 삐져나온 보고서 종이, 메모지 정보 표 ----------
 
 function layoutFolder(ctx: Ctx, r: RenderInput) {
   const { copy: c, design: d } = r;
+  const rnd = seeded(seedOf(c));
   const thumb = r.kind === "thumbnail";
-  const ink = "#232323";
+  const ink = inkOf(d);
+  const muted = mix(ink, "#FFFFFF", 0.3);
   ctx.fillStyle = mix(d.bg, "#FFFFFF", 0.25);
   ctx.fillRect(0, 0, SIZE, SIZE);
   grain(ctx, 0.035, 7);
 
-  const fc = pointColor(d);
+  const fc = mix(d.point, "#FFFFFF", 0.58); // 앞판(파스텔)
+  const back = mix(d.point, "#FFFFFF", 0.4);
   const L = 200;
   const T = 156;
   const R = 952;
@@ -446,9 +628,9 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
 
   // 뒤판 + 오른쪽 위 탭
   ctx.save();
-  ctx.shadowColor = "rgba(50,25,10,0.22)";
-  ctx.shadowBlur = 34;
-  ctx.shadowOffsetY = 14;
+  ctx.shadowColor = "rgba(70,40,20,0.18)";
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 12;
   ctx.beginPath();
   ctx.moveTo(L + 18, T - 32);
   ctx.lineTo(574, T - 32);
@@ -458,7 +640,7 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
   ctx.lineTo(R - 12, B - 8);
   ctx.lineTo(L + 18, B - 8);
   ctx.closePath();
-  ctx.fillStyle = mix(fc, "#000000", 0.16);
+  ctx.fillStyle = back;
   ctx.fill();
   ctx.restore();
 
@@ -466,93 +648,102 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
   const topLogo = !!(r.logo && d.footer);
   const tabText = (thumb && d.contact?.trim()) || (topLogo ? c.eyebrow : "");
   if (tabText) {
-    ctx.font = font(600, 22);
-    ctx.letterSpacing = "2px";
+    ctx.font = font(700, 22);
+    ctx.letterSpacing = "1px";
     ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fillStyle = ink;
     ctx.fillText(ellipsize(ctx, tabText, R - 640), R - 44, T - 46);
     ctx.textAlign = "left";
     ctx.letterSpacing = "0px";
   }
 
-  // 왼쪽 색인 탭 3개(항목이 있으면 라벨을 세로로)
+  // 폴더 속 보고서 종이(앞판 위로 조금 삐져나온다)
+  paperSheet(ctx, L + 50, T - 58, R - L - 120, 200, -2, "#FFFFFF", () => {
+    ctx.fillStyle = "rgba(110,165,205,0.3)";
+    for (let ly = -60; ly < 0; ly += 22) ctx.fillRect(-(R - L - 120) / 2 + 40, ly, R - L - 220, 2);
+  });
+
+  // 왼쪽 색인 탭 3개(색을 하나씩 달리, 항목이 있으면 라벨을 세로로)
+  const tabs = [PASTEL.sky, PASTEL.mint, PASTEL.butter];
   for (let i = 0; i < 3; i++) {
     const ty = T + 56 + i * 262;
     const th = 214;
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.18)";
-    ctx.shadowBlur = 10;
+    ctx.shadowColor = "rgba(0,0,0,0.12)";
+    ctx.shadowBlur = 8;
     ctx.shadowOffsetX = -3;
     ctx.beginPath();
     ctx.moveTo(L + 12, ty);
-    ctx.lineTo(L - 32, ty + 20);
-    ctx.lineTo(L - 32, ty + th - 20);
+    ctx.lineTo(L - 34, ty + 18);
+    ctx.lineTo(L - 34, ty + th - 18);
     ctx.lineTo(L + 12, ty + th);
     ctx.closePath();
-    ctx.fillStyle = mix(fc, "#000000", 0.07);
+    ctx.fillStyle = tabs[i];
     ctx.fill();
     ctx.restore();
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.beginPath();
-    ctx.arc(L - 12, ty + 40, 5, 0, Math.PI * 2);
-    ctx.fill();
     const label = rows[i]?.label;
     if (label) {
       ctx.save();
-      ctx.translate(L - 4, ty + th / 2 + 14);
+      ctx.translate(L - 17, ty + th / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.font = font(600, 20);
+      ctx.font = font(700, 20);
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.fillText(ellipsize(ctx, label, th - 80), 0, 0);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = ink;
+      ctx.fillText(ellipsize(ctx, label, th - 60), 0, 0);
       ctx.restore();
     }
   }
 
   // 앞판
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.25)";
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetX = -6;
+  ctx.shadowColor = "rgba(70,40,20,0.2)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetX = -5;
   ctx.shadowOffsetY = 4;
-  rr(ctx, L, T, R - L, B - T, 6);
+  rr(ctx, L, T, R - L, B - T, 8);
   ctx.fillStyle = fc;
   ctx.fill();
   ctx.restore();
   ctx.save();
-  rr(ctx, L, T, R - L, B - T, 6);
+  rr(ctx, L, T, R - L, B - T, 8);
   ctx.clip();
-  grain(ctx, 0.05, 11);
+  grain(ctx, 0.04, 11);
   ctx.restore();
 
-  const fg = "#FFFFFF";
-  const muted = "rgba(255,255,255,0.8)";
   const x = L + 64;
   const maxW = R - L - 128;
   let y = T + 84;
   const tag = d.label.trim();
   if (tag) {
-    ctx.font = font(600, 24);
+    ctx.font = font(700, 24);
     ctx.letterSpacing = "2px";
     ctx.fillStyle = muted;
-    ctx.fillText(ellipsize(ctx, tag, maxW), x, y);
+    const t = ellipsize(ctx, tag, maxW - 120);
+    ctx.fillText(t, x, y);
+    handCircle(ctx, x + ctx.measureText(t).width / 2, y - 9, ctx.measureText(t).width / 2 + 26, 26, rnd, mix(ink, fc, 0.35), 2.5);
     ctx.letterSpacing = "0px";
     y += 52;
   } else y += 20;
+  doodleStar(ctx, R - 78, T + 66, 26, rnd, ink, "#FFFFFF");
 
-  // 제목(왼쪽 정렬, 강조 줄은 강조색)
+  // 제목(왼쪽 정렬, 강조 줄 뒤에 형광펜)
   const lines = c.title.filter(Boolean).slice(0, 3);
-  const base = (thumb ? 124 : 108) * (lines.length >= 3 ? 0.84 : 1);
+  const base = (thumb ? 120 : 104) * (lines.length >= 3 ? 0.84 : 1);
+  const hi = hiLine(c, lines.length);
   ctx.letterSpacing = "-3px";
   lines.forEach((line, i) => {
     const s = fit(ctx, line, 900, maxW, base, 54);
+    if (i === hi) highlighter(ctx, x, y + s * 0.46, ctx.measureText(line).width, s * 0.5, rnd, markerOf(d));
     y += s * 0.96;
-    ctx.fillStyle = i === c.highlight ? hiColor(d) : fg;
+    ctx.fillStyle = ink;
     ctx.fillText(line, x, y);
-    y += s * 0.06;
+    y += s * 0.08;
   });
   ctx.letterSpacing = "0px";
-  if (c.sub) {
+  // 항목·사진이 없으면 부제를 아래 메모지로 옮겨 빈 폴더가 허전하지 않게 한다
+  const memoSub = !rows.length && !r.illustration && !!c.sub;
+  if (c.sub && !memoSub) {
     ctx.font = font(500, 34);
     const sl = wrap(ctx, c.sub, r.illustration ? maxW - 300 : maxW, 2);
     y += 22;
@@ -563,18 +754,18 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
     });
   }
 
-  // 폴라로이드(사진이 있을 때)
+  // 폴라로이드(사진이 있을 때, 테이프로 붙임)
   const pw = 340;
   const ph = 400;
   if (r.illustration) {
     ctx.save();
     ctx.translate(R - 112, B - 252);
     ctx.rotate((4 * Math.PI) / 180);
-    ctx.shadowColor = "rgba(0,0,0,0.3)";
-    ctx.shadowBlur = 26;
+    ctx.shadowColor = "rgba(0,0,0,0.22)";
+    ctx.shadowBlur = 22;
     ctx.shadowOffsetX = 4;
-    ctx.shadowOffsetY = 12;
-    ctx.fillStyle = "#F7F7F4";
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "#FBFAF6";
     ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
     ctx.shadowColor = "transparent";
     drawPhotoIn(ctx, r.illustration, -pw / 2 + 20, -ph / 2 + 20, pw - 40, pw - 40);
@@ -585,51 +776,67 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
       ctx.font = font(900, 28);
       ctx.letterSpacing = "-1px";
       ctx.textAlign = "center";
-      ctx.fillStyle = fc;
+      ctx.fillStyle = ink;
       ctx.fillText(ellipsize(ctx, tag, pw - 60), 0, capY + capH / 2 + 10);
       ctx.letterSpacing = "0px";
       ctx.textAlign = "left";
     }
     ctx.restore();
-    paperclip(ctx, R - 72, B - 470, 0.62, 8, "#BDBDBD");
+    tape(ctx, R - 120, B - 456, 130, 40, -8, PASTEL.butter);
   }
 
-  // 정보 표(바깥 테두리 + 줄 구분)
+  // 정보 표: 테이프로 붙인 메모지 위에 동그라미 번호 + 라벨 + 설명
   if (rows.length) {
-    const right = r.illustration ? R - 320 : R - 64;
-    const tw = right - x;
-    const bottom = B - 64;
-    const rh = Math.max(46, Math.min(64, (bottom - (y + 40)) / rows.length));
-    const top = bottom - rh * rows.length;
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, top, tw, rh * rows.length);
+    const right = r.illustration ? R - 320 : R - 56;
+    const left = x - 16;
+    const tw = right - left;
+    const bottom = B - 48;
+    const rh = Math.max(50, Math.min(66, (bottom - (y + 70)) / rows.length));
+    const top = bottom - rh * rows.length - 36;
+    const memo = mix(hiColor(d), "#FFFFFF", 0.55);
+    paperSheet(ctx, left, top, tw, bottom - top, -1.2, memo);
+    tape(ctx, left + tw / 2, top + 2, 140, 38, 2, mix(PASTEL.sky, "#FFFFFF", 0.1));
     ctx.textBaseline = "middle";
     rows.forEach((it, i) => {
-      const ry = top + i * rh;
-      if (i > 0) {
-        ctx.beginPath();
-        ctx.moveTo(x, ry);
-        ctx.lineTo(right, ry);
-        ctx.stroke();
-      }
-      ctx.font = font(700, 25);
-      ctx.letterSpacing = "1px";
-      const label = ellipsize(ctx, it.detail ? `${it.label}:` : it.label, tw - 44);
-      ctx.fillStyle = fg;
-      ctx.fillText(label, x + 22, ry + rh / 2 + 1);
+      const mid = top + 26 + i * rh + rh / 2;
+      const nx = left + 40;
+      ctx.font = font(800, 24);
+      ctx.textAlign = "center";
+      ctx.fillStyle = ink;
+      ctx.fillText(String(i + 1), nx, mid + 1);
+      handCircle(ctx, nx, mid, 18, 17, rnd, pointColor(d), 2.5);
+      ctx.textAlign = "left";
+      ctx.font = font(800, 26);
+      const label = ellipsize(ctx, it.label, tw - 100);
+      ctx.fillText(label, nx + 36, mid + 1);
       if (it.detail) {
-        const lw = ctx.measureText(label).width + 12;
+        const lw = ctx.measureText(label).width + 14;
         ctx.font = font(500, 25);
         ctx.fillStyle = muted;
-        ctx.fillText(ellipsize(ctx, it.detail, tw - 44 - lw), x + 22 + lw, ry + rh / 2 + 1);
+        ctx.fillText(ellipsize(ctx, it.detail, tw - 100 - lw), nx + 36 + lw, mid + 1);
       }
-      ctx.letterSpacing = "0px";
     });
     ctx.textBaseline = "alphabetic";
+  } else if (memoSub) {
+    ctx.font = font(700, 40);
+    const sl = wrap(ctx, c.sub, maxW - 130, 2);
+    const mw = Math.max(...sl.map((l) => ctx.measureText(l).width)) + 110;
+    const mh = sl.length * 56 + 76;
+    const top = B - 80 - mh;
+    paperSheet(ctx, x - 10, top, mw, mh, 1.6, mix(hiColor(d), "#FFFFFF", 0.55), () => {
+      ctx.font = font(700, 40);
+      ctx.fillStyle = ink;
+      sl.forEach((l, i) => ctx.fillText(l, -mw / 2 + 55, -mh / 2 + 38 + 40 + i * 56));
+    });
+    tape(ctx, x - 10 + mw / 2, top + 2, 130, 38, -3, mix(PASTEL.sky, "#FFFFFF", 0.1));
+    handArrow(ctx, x + 10, Math.max(y + 40, top - 150), x + 60, top - 20, -0.25, ink);
+    doodleStar(ctx, R - 100, top - 70, 36, rnd, ink, "#FFFFFF");
+  } else if (!r.illustration) {
+    doodleStar(ctx, R - 150, B - 170, 46, rnd, ink, PASTEL.butter);
+    squiggle(ctx, x, B - 110, 280, rnd, ink, 5);
   }
 
-  // 위아래 작은 캡션(크림 바탕)
+  // 위 작은 캡션(크림 바탕) + 바깥 낙서
   ctx.textAlign = "center";
   if (topLogo) drawLogo(ctx, r.logo!, SIZE / 2, 22, 40, "center");
   else if (c.eyebrow) {
@@ -640,13 +847,20 @@ function layoutFolder(ctx: Ctx, r: RenderInput) {
     ctx.letterSpacing = "0px";
   }
   ctx.textAlign = "left";
+  sparkle(ctx, 96, 112, 18, ink);
+  sparkle(ctx, 132, 158, 10, ink);
 }
 
-// ---------- 3. 말풍선: 학원 색 그라데이션 + 빛 번짐 + 점 격자 + 유리 말풍선, 아래 큰 흰 제목 ----------
+// ---------- 3. 말풍선(학원 소식 알림판): 하늘색 물방울 바탕, 테이프로 붙인 제목 카드, 색 그림자를 깐 종이 말풍선 ----------
 
-/** 둥근 말풍선(꼬리는 오른쪽 아래) */
-function bubblePath(ctx: Ctx, x: number, y: number, w: number, h: number) {
-  const rad = Math.min(46, h / 2);
+/** 둥근 말풍선(꼬리는 오른쪽 아래, flip 이면 왼쪽 아래) */
+function bubblePath(ctx: Ctx, x: number, y: number, w: number, h: number, flip = false) {
+  ctx.save();
+  if (flip) {
+    ctx.translate(2 * x + w, 0);
+    ctx.scale(-1, 1);
+  }
+  const rad = Math.min(42, h / 2);
   const tx = x + w - rad;
   ctx.beginPath();
   ctx.moveTo(x + rad, y);
@@ -654,119 +868,149 @@ function bubblePath(ctx: Ctx, x: number, y: number, w: number, h: number) {
   ctx.arcTo(x + w, y, x + w, y + rad, rad);
   ctx.lineTo(x + w, y + h - rad);
   ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
-  ctx.quadraticCurveTo(tx + 6, y + h + 22, tx + 26, y + h + 30);
-  ctx.quadraticCurveTo(tx - 22, y + h + 26, tx - 46, y + h);
+  ctx.quadraticCurveTo(tx + 6, y + h + 20, tx + 24, y + h + 28);
+  ctx.quadraticCurveTo(tx - 20, y + h + 24, tx - 44, y + h);
   ctx.lineTo(x + rad, y + h);
   ctx.arcTo(x, y + h, x, y + h - rad, rad);
   ctx.lineTo(x, y + rad);
   ctx.arcTo(x, y, x + rad, y, rad);
   ctx.closePath();
+  ctx.restore(); // 경로는 그릴 때의 변환으로 이미 저장됐다
 }
 
-function glassBubble(ctx: Ctx, x: number, y: number, w: number, h: number, base: string) {
-  bubblePath(ctx, x, y, w, h);
-  const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, mix(base, "#FFFFFF", 0.62));
-  g.addColorStop(1, mix(base, "#FFFFFF", 0.78));
-  ctx.fillStyle = g;
+/** 종이를 오려 붙인 말풍선: 색 그림자를 살짝 비껴 깔고, 크림 종이 + 먹선 */
+function paperBubble(ctx: Ctx, x: number, y: number, w: number, h: number, flip: boolean, under: string, ink: string) {
+  bubblePath(ctx, x + 9, y + 10, w, h, flip);
+  ctx.fillStyle = under;
   ctx.fill();
-  // 안쪽 가장자리가 밝게 번지는 유리 느낌
-  ctx.save();
-  ctx.clip();
-  ctx.filter = "blur(10px)";
-  ctx.lineWidth = 26;
-  ctx.strokeStyle = "rgba(255,255,255,0.7)";
-  ctx.stroke();
-  ctx.restore();
-  bubblePath(ctx, x, y, w, h);
+  bubblePath(ctx, x, y, w, h, flip);
+  ctx.fillStyle = PASTEL.cream;
+  ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = "#16171B";
+  ctx.strokeStyle = ink;
   ctx.stroke();
 }
 
 function layoutBubble(ctx: Ctx, r: RenderInput) {
   const { copy: c, design: d } = r;
+  const rnd = seeded(seedOf(c));
   const thumb = r.kind === "thumbnail";
-  const base = pointColor(d);
-  const ink = "#15161A";
+  const ink = inkOf(d);
+  const bg = mix(d.bg, PASTEL.sky, 0.72);
 
   if (r.illustration) {
     drawCover(ctx, r.illustration);
-    const g = ctx.createLinearGradient(0, 0, 0, SIZE);
-    g.addColorStop(0, `${base}33`);
-    g.addColorStop(0.5, `${base}55`);
-    g.addColorStop(1, `${base}EE`);
-    ctx.fillStyle = g;
+    ctx.fillStyle = `${bg}99`;
     ctx.fillRect(0, 0, SIZE, SIZE);
   } else {
-    const g = ctx.createLinearGradient(0, 0, 0, SIZE);
-    g.addColorStop(0, mix(base, "#FFFFFF", 0.22));
-    g.addColorStop(1, base);
-    ctx.fillStyle = g;
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, SIZE, SIZE);
-    // 큰 빛 번짐
-    ctx.save();
-    ctx.translate(620, 380);
-    ctx.scale(1.25, 1);
-    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, 400);
-    rg.addColorStop(0, "rgba(255,255,255,0.97)");
-    rg.addColorStop(0.35, "rgba(255,255,255,0.8)");
-    rg.addColorStop(0.7, "rgba(255,255,255,0.22)");
-    rg.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath();
-    ctx.arc(0, 0, 400, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    grain(ctx, 0.03, 13);
   }
-  // 점 격자
-  ctx.fillStyle = "rgba(255,255,255,0.38)";
-  for (let gy = 20; gy < SIZE; gy += 28) for (let gx = 20; gx < SIZE; gx += 28) ctx.fillRect(gx, gy, 2.6, 2.6);
-  star(ctx, 300, 190, 34);
-  star(ctx, 930, 360, 26);
-  star(ctx, 130, 560, 46);
+  // 물방울 무늬 + 가장자리 색종이 조각
+  ctx.fillStyle = "rgba(255,255,255,0.45)";
+  for (let gy = 26, row = 0; gy < SIZE; gy += 44, row++)
+    for (let gx = row % 2 ? 48 : 26; gx < SIZE; gx += 44) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  confetti(ctx, rnd, [PASTEL.coral, PASTEL.mint, PASTEL.butter, "#FFFFFF", mix(d.point, "#FFFFFF", 0.3)]);
 
-  // 아래 제목부터 높이를 잰다
   const rows = rowsOf(c);
   const lines = c.title.filter(Boolean).slice(0, 3);
-  const maxW = SIZE - EDGE * 2;
-  const tbase = (thumb ? 108 : 94) * (lines.length >= 3 ? 0.86 : 1);
+  const cardX = EDGE;
+  const cardW = SIZE - EDGE * 2;
+  const maxW = cardW - 112;
+  const tbase = (rows.length ? (thumb ? 98 : 88) : thumb ? 116 : 104) * (lines.length >= 3 ? 0.86 : 1);
   ctx.letterSpacing = "-2px";
-  const sizes = lines.map((l) => fit(ctx, l, 800, maxW, tbase, 52));
+  const sizes = lines.map((l) => fit(ctx, l, 900, maxW, tbase, 50));
   ctx.letterSpacing = "0px";
-  const subBelow = rows.length > 0 && !!c.sub;
-  const subS = subBelow ? fit(ctx, c.sub, 500, maxW - 120, 38, 26) : 0;
-  const bottomPad = 92;
+  const subIn = rows.length > 0 && !!c.sub; // 항목이 있으면 부제는 제목 카드 안에
+  ctx.font = font(500, 34);
+  const subLines = subIn ? wrap(ctx, c.sub, maxW, 2) : [];
   const titleH = sizes.reduce((a, s) => a + s * 1.12, 0);
-  const titleTop = SIZE - bottomPad - (subBelow ? subS + 30 : 0) - titleH;
+  const cardY = 150;
+  const cardH = 64 + titleH + (subLines.length ? 18 + subLines.length * 46 : 0) + 44;
+
+  // 제목 카드(살짝 기울인 크림 종이 + 양쪽 테이프)
+  paperSheet(ctx, cardX, cardY, cardW, cardH, -0.8, PASTEL.cream);
+  let y = cardY + 64;
+  const hi = hiLine(c, lines.length);
+  ctx.letterSpacing = "-2px";
+  lines.forEach((line, i) => {
+    ctx.font = font(900, sizes[i]);
+    if (i === hi) highlighter(ctx, cardX + 56, y + sizes[i] * 0.5, ctx.measureText(line).width, sizes[i] * 0.5, rnd, markerOf(d));
+    ctx.fillStyle = ink;
+    ctx.fillText(line, cardX + 56, y + sizes[i] * 0.9);
+    y += sizes[i] * 1.12;
+  });
+  ctx.letterSpacing = "0px";
+  if (subLines.length) {
+    y += 18;
+    ctx.font = font(500, 34);
+    ctx.fillStyle = mix(ink, "#FFFFFF", 0.3);
+    subLines.forEach((l) => {
+      ctx.fillText(l, cardX + 56, y + 34);
+      y += 46;
+    });
+  }
+  tape(ctx, cardX + 36, cardY + 6, 130, 40, -32, PASTEL.mint);
+  tape(ctx, cardX + cardW - 36, cardY + 6, 130, 40, 30, PASTEL.butter);
+  doodleStar(ctx, cardX + cardW - 70, cardY + cardH - 6, 30, rnd, ink, PASTEL.coral);
+
+  // 맨 위 표기: 기운 색 스티커 / 썸네일은 오른쪽에 상담 문구
+  const tag = (c.eyebrow || d.label).trim();
+  if (tag) {
+    ctx.save();
+    ctx.font = font(800, 30);
+    const label = ellipsize(ctx, tag, 520);
+    const tw = ctx.measureText(label).width + 48;
+    ctx.translate(cardX + 150 + tw / 2 - 60, cardY - 34);
+    ctx.rotate((-3.5 * Math.PI) / 180);
+    rr(ctx, -tw / 2, -28, tw, 56, 28);
+    ctx.fillStyle = mix(d.point, "#FFFFFF", 0.35);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, 2);
+    ctx.restore();
+  }
+  const contact = (d.contact ?? "").trim();
+  if (thumb && contact) {
+    ctx.font = font(700, 28);
+    ctx.textAlign = "right";
+    ctx.fillStyle = ink;
+    ctx.fillText(ellipsize(ctx, contact, 360), SIZE - EDGE, 104);
+    ctx.textAlign = "left";
+  }
 
   // 말풍선 내용
   type B = { w: number; h: number; draw: (x: number, y: number, w: number, h: number) => void };
   const bubbles: B[] = [];
-  const bmax = 640;
+  const bmax = SIZE - EDGE * 2 - 120;
   if (rows.length) {
-    const n = rows.length;
-    const bh = n >= 4 ? 84 : 96;
+    const bh = rows.length >= 4 ? 76 : 90;
     rows.forEach((it) => {
-      ctx.font = font(700, 34);
+      ctx.font = font(800, 32);
       const lw = ctx.measureText(it.label).width;
       ctx.font = font(500, 28);
       const dw = it.detail ? ctx.measureText(it.detail).width + 20 : 0;
-      const w = Math.min(bmax, lw + dw + 100);
       bubbles.push({
-        w,
+        w: Math.min(bmax, lw + dw + 96),
         h: bh,
         draw: (x, y, w, h) => {
           ctx.textBaseline = "middle";
-          ctx.font = font(700, 34);
-          const label = ellipsize(ctx, it.label, w - 100);
+          ctx.font = font(800, 32);
+          const label = ellipsize(ctx, it.label, w - 96);
           ctx.fillStyle = ink;
-          ctx.fillText(label, x + 50, y + h / 2 + 1);
+          ctx.fillText(label, x + 48, y + h / 2 + 1);
           if (it.detail) {
             const lw2 = ctx.measureText(label).width + 20;
             ctx.font = font(500, 28);
-            ctx.fillStyle = "#3D3F47";
-            ctx.fillText(ellipsize(ctx, it.detail, w - 100 - lw2), x + 50 + lw2, y + h / 2 + 2);
+            ctx.fillStyle = mix(ink, "#FFFFFF", 0.3);
+            ctx.fillText(ellipsize(ctx, it.detail, w - 96 - lw2), x + 48 + lw2, y + h / 2 + 2);
           }
           ctx.textBaseline = "alphabetic";
         },
@@ -774,88 +1018,51 @@ function layoutBubble(ctx: Ctx, r: RenderInput) {
     });
   } else {
     if (c.sub) {
-      ctx.font = font(500, 42);
+      ctx.font = font(500, 40);
       const sl = wrap(ctx, c.sub, bmax - 110, 3);
-      const w = Math.max(...sl.map((l) => ctx.measureText(l).width)) + 110;
       bubbles.push({
-        w,
-        h: sl.length * 60 + 64,
+        w: Math.max(...sl.map((l) => ctx.measureText(l).width)) + 110,
+        h: sl.length * 58 + 60,
         draw: (x, y) => {
-          ctx.font = font(500, 42);
+          ctx.font = font(500, 40);
           ctx.fillStyle = ink;
-          sl.forEach((l, i) => ctx.fillText(l, x + 55, y + 32 + 46 + i * 60));
+          sl.forEach((l, i) => ctx.fillText(l, x + 55, y + 30 + 44 + i * 58));
         },
       });
     }
     // 입력 중… 점 세 개
     bubbles.push({
-      w: 190,
-      h: 100,
+      w: 180,
+      h: 92,
       draw: (x, y, w, h) => {
         ctx.fillStyle = ink;
         for (let i = -1; i <= 1; i++) {
           ctx.beginPath();
-          ctx.arc(x + w / 2 + i * 34, y + h / 2, 9, 0, Math.PI * 2);
+          ctx.arc(x + w / 2 + i * 32, y + h / 2, 8, 0, Math.PI * 2);
           ctx.fill();
         }
       },
     });
   }
-  const gap = 48;
-  const areaTop = 180;
-  const areaBot = titleTop - 70;
-  const need = bubbles.reduce((a, b) => a + b.h, 0) + gap * (bubbles.length - 1);
-  const g2 = need > areaBot - areaTop ? Math.max(30, gap - (need - (areaBot - areaTop)) / Math.max(1, bubbles.length - 1)) : gap;
-  const used = bubbles.reduce((a, b) => a + b.h, 0) + g2 * (bubbles.length - 1);
+  const bottomPad = 120;
+  const areaTop = cardY + cardH + 56;
+  const areaBot = SIZE - bottomPad;
+  const sum = bubbles.reduce((a, b) => a + b.h, 0);
+  const gap = Math.max(18, Math.min(44, (areaBot - areaTop - sum) / Math.max(1, bubbles.length - 1)));
+  const used = sum + gap * (bubbles.length - 1);
   let by = areaTop + Math.max(0, (areaBot - areaTop - used) / 2);
+  const unders = [PASTEL.coral, PASTEL.mint, PASTEL.butter, mix(d.point, "#FFFFFF", 0.45)];
   bubbles.forEach((b, i) => {
-    const right = i % 2 === 0 ? 800 : 860;
-    const bx = Math.max(EDGE, right - b.w);
-    const bw = right - bx;
-    glassBubble(ctx, bx, by, bw, b.h, base);
-    b.draw(bx, by, bw, b.h);
-    by += b.h + g2;
+    const left = i % 2 === 0;
+    const bx = left ? EDGE + 10 : SIZE - EDGE - 10 - b.w;
+    paperBubble(ctx, bx, by, b.w, b.h, left, unders[i % unders.length], ink);
+    b.draw(bx, by, b.w, b.h);
+    by += b.h + gap;
   });
+  sparkle(ctx, SIZE - EDGE - 40, areaTop + 10, 16, ink);
+  sparkle(ctx, EDGE + 20, SIZE - 70, 12, ink);
 
-  // 맨 위 표기
-  const tag = (c.eyebrow || d.label).trim();
-  ctx.fillStyle = "#FFFFFF";
-  if (tag) {
-    ctx.font = font(700, 40);
-    ctx.letterSpacing = "-1px";
-    ctx.fillText(ellipsize(ctx, tag, 560), EDGE, 112);
-    ctx.letterSpacing = "0px";
-  }
-  const contact = (d.contact ?? "").trim();
-  if (thumb && contact) {
-    ctx.font = font(600, 28);
-    ctx.textAlign = "right";
-    ctx.fillText(ellipsize(ctx, contact, 360), SIZE - EDGE, 108);
-    ctx.textAlign = "left";
-  }
-
-  // 제목(흰색, 왼쪽 아래)
-  ctx.save();
-  ctx.shadowColor = `${mix(base, "#000000", 0.4)}55`;
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 4;
-  let y = titleTop;
-  ctx.letterSpacing = "-2px";
-  lines.forEach((line, i) => {
-    y += sizes[i] * 1.0;
-    ctx.font = font(800, sizes[i]);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(line, EDGE, y);
-    y += sizes[i] * 0.12;
-  });
-  ctx.letterSpacing = "0px";
-  if (subBelow) {
-    ctx.font = font(500, subS);
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.fillText(c.sub, EDGE, y + 30 + subS * 0.9);
-  }
-  ctx.restore();
-  if (r.logo && (thumb || d.footer)) drawLogo(ctx, r.logo, SIZE - EDGE, SIZE - bottomPad - 44, 44, "right");
+  if (r.logo && (thumb || d.footer)) drawLogo(ctx, r.logo, SIZE - EDGE, SIZE - 96, 44, "right");
 }
 
 // ---------- 진입점 ----------

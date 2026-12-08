@@ -491,7 +491,9 @@ export function TemplatePicker({
   const deck = value === "none" ? "none" : deckOf(value);
   const status =
     mode === "settings"
-      ? value ? `새 글 기본 라인: ${lineName(deckOf(value), list)}` : "새 글은 글 내용에 맞는 라인을 자동으로 고릅니다"
+      ? value && list && !list.some((t) => t.deck === deckOf(value))
+        ? "고른 기본 라인을 지금 쓸 수 없어, 새 글은 글 내용에 맞는 라인을 자동으로 고릅니다" // 운영자가 숨긴 라인(applyLine 도 쓰지 않는다)
+        : value ? `새 글 기본 라인: ${lineName(deckOf(value), list)}` : "새 글은 글 내용에 맞는 라인을 자동으로 고릅니다"
       : value === "none" ? "이 글: 기본 디자인" : value ? `이 글 라인: ${lineName(deck, list)}` : defaultId ? `블로그 기본(${lineName(deckOf(defaultId), list)})` : "템플릿 없음";
   return (
     <div>

@@ -25,8 +25,13 @@ export const BANNED_PHRASES = [
   "이 글에서는",
 ];
 
-// 네이버 블로그 학습 정보 글 기준 분량(인사말·태그 제외)
-export const LENGTH_TARGET = { min: 1500, max: 2800 };
+// 글 목적별 권장 분량(인사말·태그 제외, 공백 포함). 채워야 할 양이 아니라 기준: 다 전했으면 짧아도 된다.
+export const LENGTH_TIERS = {
+  notice: { min: 300, max: 600, paragraphs: "1~2", label: "간단한 공지·안내" },
+  info: { min: 600, max: 1000, paragraphs: "1~2", label: "일반 교육 정보·홍보" },
+  expert: { min: 1000, max: 1500, paragraphs: "1~3", label: "시험 분석·전문 교육 정보" },
+} as const;
+export type LengthTier = (typeof LENGTH_TIERS)[keyof typeof LENGTH_TIERS];
 export const TOPIC_HASHTAG_COUNT = 3; // AI가 만드는 주제 태그 수(고정·지역 태그는 학원 설정에서 붙임)
 export const SECTION_RANGE = { min: 3, max: 4 };
 export const MAX_TABLES = 2;

@@ -6,6 +6,7 @@ import { IMAGE_TAGS } from "./assetTags";
 import { examFacts, type ExamResultRow } from "./examAnalysis";
 import { LEVEL_LABEL } from "./academy";
 import { JSON_ONLY } from "./prompt/common";
+import { CONTENT_TYPE_RULE } from "./prompts";
 import type { Level, Recommendation } from "./recommend";
 import { AnalysisSchema, DraftSchema, PlanSchema, type Analysis } from "./schemas";
 import type { TenantSession } from "./supabase/server";
@@ -165,12 +166,13 @@ ${evidenceBlock(e)}
 - exam_data_use: 학사일정 근거가 있으면 어떻게 쓸지(일정·남은 기간만), 없으면 "학교 시험 자료 없음 — 일정·범위는 학교 공지로 확인 안내".
 - academy_link: 학원 입력 정보가 있으면 마무리에서 어떻게 연결할지, 없으면 "학원 정보 미입력 — 마무리에서 상담 안내만".
 - 제목: "[핵심 키워드 구]｜[독자의 고민을 푸는 구체적 내용]" 형식. 학교명·학년이 주제에 있으면 넣는다. 과장·낚시 금지.
-- 소주제 3~5개, 서로 다른 정보. analysis.academy_angle 은 학원 입력 정보 범위 안에서만.
+- 소주제 3~4개, 서로 다른 정보. analysis.academy_angle 은 학원 입력 정보 범위 안에서만.
+${CONTENT_TYPE_RULE}
 
 JSON 형식:
 {
   "analysis": { "core_topic": "", "target_reader": "", "reader_problem": "", "search_intent": "", "main_keyword": "", "sub_keywords": [""], "core_message": "", "academy_angle": "" },
-  "plan": { "title_candidates": ["","",""], "recommended_title": "", "intro_message": "", "sections": [{ "heading": "", "key_point": "", "use_table": false, "use_example": true }], "closing_message": "", "keyword_plan": "" },
+  "plan": { "title_candidates": ["","",""], "recommended_title": "", "intro_message": "", "sections": [{ "heading": "", "key_point": "", "use_table": false, "use_example": true }], "closing_message": "", "keyword_plan": "", "content_types": [""] },
   "content_purpose": "이 글로 학원이 얻으려는 것(마케팅 목적과 연결)",
   "education_points": [{ "point": "글에서 전할 교육 정보", "ref": "근거 표시" }],
   "exam_data_use": "",

@@ -38,6 +38,8 @@ export const PlanSchema = z.object({
     .max(5),
   closing_message: z.string(),
   keyword_plan: z.string(),
+  // 글의 목적 유형(contentKind.CONTENT_KINDS 중). 템플릿 라인 자동 선택에 쓴다. 이전 글·기획안에는 없음
+  content_types: z.array(z.string()).optional(),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 

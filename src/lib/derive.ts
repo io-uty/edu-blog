@@ -17,7 +17,7 @@ export function derive(doc: DocRecord, settings: Settings, prohibited: string[] 
   const slots = slotsOf(doc);
   return {
     slots,
-    quality: checkQuality(doc.draft, s.brand, prohibited),
+    quality: checkQuality(doc.draft, s.brand, prohibited, doc.plan?.content_types),
     html: renderHtml(doc.draft, s, slots),
     plainText: renderPlainText(doc.draft, s, slots),
   };

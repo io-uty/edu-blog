@@ -149,7 +149,7 @@ export const DEFAULT_SETTINGS: Settings = {
     bg: "#F4EFE6",
     primary: "#1F2937",
     accent: "#FFD84D",
-    point: "#E04A2F",
+    point: "#E8735A",
     footer: true,
     contact: "",
     rev: IMAGE_REV,

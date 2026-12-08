@@ -140,14 +140,14 @@ export async function POST(req: Request) {
           // AI 티 윤문: 실패해도 생성은 끝까지 간다(윤문 전 원고 사용)
           raw = await runPolish(input, written).catch((e) => {
             console.warn("[generate:polish]", String(e).slice(0, 200));
-            return written;
+            return tidyDraft(written); // 윤문이 실패해도 문단 안 줄바꿈은 정리한다
           });
         }
         // 제목 지역 표기·고정/지역 태그는 코드가 조립(AI 생성 아님)
         const { draft, regionIndex } = assemble(raw, input.topic, input.regionIndex, brand);
         send({ type: "stage", stage, status: "done" });
 
-        const quality = checkQuality(draft, brand, ctx.tenant.prohibited);
+        const quality = checkQuality(draft, brand, ctx.tenant.prohibited, plan.content_types);
         if (
           !planned &&
           vertical.factSensitiveTypes.includes(input.contentType) &&
