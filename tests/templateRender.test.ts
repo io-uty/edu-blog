@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignLine, fillSlots, lineOf, normalize, pickLine, wrap, type CardTemplate, type TplLayer } from "@/lib/templateRender";
+import { assignLine, fillSlots, lineOf, normalize, pickLine, wrap, type CardTemplate, type TextLayer, type TplLayer } from "@/lib/templateRender";
 import type { ImageCopy } from "@/lib/imageCopy";
 import { LINE_META } from "@/config/templateMeta";
 
@@ -23,6 +23,32 @@ describe("템플릿 글자 자리 채우기", () => {
     expect(m.has(9)).toBe(false);
     const withItems = fillSlots([t(5, "body", 0)], { ...copy, items: [{ label: "범위", detail: "학교 공지로 확인" }] });
     expect(withItems.get(5)).toBe("범위 학교 공지로 확인");
+  });
+
+  // 실측 템플릿 글자 레이어(145816 덱): [z, role, idx, x, y, w, h, px, raw]
+  const real = (rows: [number, TextLayer["role"], number, number, number, number, number, number, string][]): TplLayer[] =>
+    rows.map(([z, role, idx, x, y, w, h, px, raw]) => ({ z, type: "text", role, idx, box: { x, y, w, h }, px, raw, color: "#000", bold: false, align: "left" }));
+  const scene = (points: string[]): ImageCopy => ({ ...copy, sub: "직접 쓰게 하기", points, items: [] });
+
+  it("줄 앞 번호 동그라미는 번호로 두고, 문구는 목록 줄에 넣는다(실측: 145816/04 둘째·셋째 줄이 빔)", () => {
+    const m = fillSlots(real([
+      [20, "sub", 0, 227.5, 417.3, 661.9, 49.6, 38.7, "주인공은"], [21, "body", 6, 181.2, 891.7, 717.1, 109.6, 42.7, "이 책은"],
+      [22, "body", 2, 227.5, 514.3, 790.6, 49.6, 38.7, "내가"], [23, "body", 4, 227.5, 605.3, 603.1, 101.7, 39.7, "이 이야기"],
+      [24, "body", 5, 450.1, 820.7, 180.8, 39.6, 30.9, "한줄 감상문"], [25, "body", 0, 170.5, 420.5, 25, 43.7, 34.1, "1"],
+      [26, "body", 1, 166.5, 517.5, 35, 43.7, 34.1, "2"], [27, "body", 3, 165.5, 605.5, 35, 43.7, 34.1, "3"],
+    ]), scene(["빈 종이에 쓰기", "보고 아는 단어와 구분"]));
+    expect([20, 22, 23, 25, 26, 27].map((z) => m.get(z))).toEqual(["직접 쓰게 하기", "빈 종이에 쓰기", "보고 아는 단어와 구분", "1", "2", "3"]);
+  });
+
+  it("문구가 칸보다 적으면 모양이 같은 이름표 띠에 하나씩 넣는다(실측: 145816/02 띠 2개가 빔)", () => {
+    const m = fillSlots(real([
+      [19, "body", 0, 192.2, 376.9, 95.5, 36.2, 28.2, "난이도"], [20, "body", 2, 177.5, 468.7, 258.8, 39.9, 31.1, "초등"],
+      [21, "body", 1, 177.5, 429.7, 175.1, 39.9, 31.1, "★★"], [22, "body", 3, 193.5, 530.9, 68, 36.2, 28.2, "분량"],
+      [23, "body", 5, 177.5, 628.8, 289.1, 38.8, 30.3, "부담"], [24, "body", 4, 177.5, 587.7, 98.6, 39.9, 31.1, "120쪽"],
+      [25, "body", 6, 193.5, 681.9, 67, 36.2, 28.2, "주제"], [26, "body", 7, 177.5, 743.7, 399.9, 39.9, 31.1, "역사"],
+      [28, "body", 8, 230.5, 888, 719.6, 145.2, 37.8, "하루"],
+    ]), scene(["단어 쓰기", "문장 구조", "읽기 속도와 이해"]));
+    expect([19, 22, 25].map((z) => m.get(z))).toEqual(["단어 쓰기", "문장 구조", "읽기 속도와 이해"]);
   });
 });
 

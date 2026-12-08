@@ -23,6 +23,25 @@ BUCKET = "assets"
 MAX_TEXTS = 12
 PREVIEW = 360
 FONT = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
+# 글자가 그려진 그림 레이어(sha256): 글자는 글자 레이어로만 채운다. 마이그레이션 20261208000001 과 같은 목록
+TEXT_IMAGES = {
+    "0a293dd2a602d41c3b94a0733169455b3b4a68d41789fd8aafd4eef9ba720b81",
+    "0c136cee55e9644913c44b86ddd25e59147ab6642dfa2450eff58589a5f0b97e",
+    "1a98435f31f2430d684e7e4397ac7e4e37bd6c0f96e5f2dbe62018e88ff95f3c",
+    "2be9010d399ff059d517eb0b0b9102d05f92be70bb88bca6ddaf734ec4b7ddaa",
+    "42ceb9a4a9ce752e239c821664ac237532a3bb1b48c4e0bb0baf6ee0de4040bd",
+    "561462a24acd9cec5ce9fd65ca09bb63a4053e081f8906e958118c56f4b72f7a",
+    "6b8262d65f031de6311e66eaf8eb9f9fdfacb8f843ea113c65620f9c331a342c",
+    "7331c1f1be30be88b21d987c2f8741eed14f92dd7c12037ef09314ed6e8cb9d0",
+    "873748d6ec9121ade3d6fb145b87567169da92ab6790c99bc9424d59cbc032ad",
+    "8f7639d24ec366e19854e6b4624726250eddfd16245cffdb1dc98273b4d1146c",
+    "9ca19677067d1093a81f3da751f63377b6d779c365dba709574d491ac9816f05",
+    "9f582d367073ad70a5713b2b2eefbee9589f556cd1cde5ddf345ce294252dd89",
+    "a0dbf00ffe231e0d2e8ad00e3ce7da4a0a67acf13187d8124f19d2f8ff8cc28e",
+    "ad5a434080260673cdd9ae0e57f42fbc16dc180fe7d94a904e064763599d558a",
+    "b28461d14c7d1a3974c58d1e9124df8af86b26c1dba83867d9b79f55ef19efd8",
+    "65b145227610883ec043b1fb2599dbabc7d85770603a05598cd763506bfa6afe",
+}
 BOLD = re.compile(r"(bold|black|heavy|aggro|dangdanghae|gmarket|(^|[-_])b$|ttf-b|otf-b|eb$|xb$)", re.I)
 
 
@@ -105,6 +124,8 @@ def main():
                     fp = os.path.join(sdir, l["file"])
                     buf = open(fp, "rb").read()
                     sha = hashlib.sha256(buf).hexdigest()
+                    if sha in TEXT_IMAGES:
+                        continue
                     ext = "png" if buf[:4] == b"\x89PNG" else "jpg"
                     path = f"tpl/{sha}.{ext}"
                     if sha not in uploaded:
