@@ -79,7 +79,10 @@ export function fillSlots(layers: TplLayer[], copy: ImageCopy): Map<number, stri
     else out.set(t.z, lines.slice(i).join(" "));
   });
   by("eyebrow").forEach((t) => out.set(t.z, copy.eyebrow));
-  const slots = by("body");
+  // 줄 앞 번호 동그라미("1" "2")는 번호 그대로 둔다(작은 동그라미가 문구를 먼저 가져가 정작 줄이 비던 문제)
+  const badge = (t: TextLayer) => /^\d{1,2}$/.test(t.raw?.trim() ?? "");
+  by("body").filter(badge).forEach((t) => out.set(t.z, t.raw!.trim()));
+  const slots = by("body").filter((t) => !badge(t));
   // 본문 자리가 항목 수의 정확히 두 배면 "항목 / 설명" 짝으로 채운다(템플릿의 라벨+설명 구조)
   const paired = copy.items.length > 0 && slots.length === copy.items.length * 2 && copy.items.every((x) => x.detail);
   // 짝이 아니면 항목 → 체크 항목 순으로 채운다(빈 자리에 템플릿의 체크박스·띠만 덩그러니 남지 않게)
@@ -90,8 +93,25 @@ export function fillSlots(layers: TplLayer[], copy: ImageCopy): Map<number, stri
   const subs = by("sub");
   const sub = copy.sub || (subs.length && body.length > slots.length ? body.shift()! : "");
   subs.forEach((t) => out.set(t.z, sub));
-  slots.forEach((t, i) => out.set(t.z, body[i] ?? ""));
+  // 문구가 하나면 맨 앞 칸에(외톨이 칸 무리를 고르지 않게)
+  (body.length >= 2 && body.length < slots.length ? siblings(slots, body.length) : slots).forEach((t, i) => out.set(t.z, body[i] ?? ""));
   return out;
+}
+
+/**
+ * 문구가 칸보다 적을 때 넣을 칸: 모양이 같은 칸 무리(줄 시작 x·글자 크기가 같은 목록 줄, 이름표 띠) 중 문구 수 이상인 가장 작은 무리.
+ * 앞 칸부터 넣으면 이름표 하나와 그 값 칸만 차고 나머지 이름표 띠·목록 줄이 빈다. 맞는 무리가 없으면 앞 칸부터.
+ */
+function siblings(slots: TextLayer[], n: number): TextLayer[] {
+  // 정렬값은 믿지 않는다(같은 목록인데 한 줄만 center 인 템플릿이 있다): 왼쪽 끝이나 가운데가 맞으면 같은 줄 시작
+  const lined = (a: Box, b: Box) => Math.abs(a.x - b.x) <= 10 || Math.abs(a.x + a.w / 2 - b.x - b.w / 2) <= 10;
+  const groups: TextLayer[][] = [];
+  for (const t of slots) {
+    const g = groups.find(([f]) => lined(f.box, t.box) && Math.max(f.px, t.px) / Math.min(f.px, t.px) <= 1.15);
+    if (g) g.push(t);
+    else groups.push([t]);
+  }
+  return groups.filter((g) => g.length >= n).reduce<TextLayer[] | null>((a, g) => (!a || g.length < a.length ? g : a), null) ?? slots;
 }
 
 /**
@@ -235,7 +255,9 @@ export function roomFor(layers: TplLayer[]): Map<number, { w: number; h: number 
       const half = Math.min(cx - left, right - cx);
       [left, right] = [cx - half, cx + half];
     } else left = b.x;
-    const w = inner.length ? Math.max(b.w * 0.5, Math.min(right - left, b.w * 1.8)) : Math.max(b.w, Math.min(right - left, b.w * 1.8));
+    // 글자를 꼭 감싼 띠(이름표 바) 안의 글자는 띠 끝까지(실측: "주제" 크기 상자에 "읽기 속도와 이해"가 잘림), 아니면 상자의 1.8배까지
+    const cap = frame && frame.h < b.h * 2.5 ? Infinity : b.w * 1.8;
+    const w = inner.length ? Math.max(b.w * 0.5, Math.min(right - left, cap)) : Math.max(b.w, Math.min(right - left, cap));
     const span = { x: t.align === "center" ? b.x + b.w / 2 - w / 2 : b.x, w };
     const below = blocks.filter((o) => o.x < span.x + span.w && o.x + o.w > span.x && o.y >= b.y + b.h * 0.5);
     const bottom = Math.min(B, b.y + Math.max(b.h * 2.2, b.h + 40), ...below.map((o) => o.y - GAP));
