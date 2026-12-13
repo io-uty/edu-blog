@@ -19,6 +19,7 @@ const LEVEL_TAGS = ["elementary", "middle_school"];
 /** 태그 2개 이상 겹치고 용도가 맞아야 자동으로 넣는다(그보다 낮으면 사용자가 후보에서 고른다) */
 export const AUTO_MIN_SCORE = 8;
 export const MAX_SECTION_IMAGES = 3; // 썸네일 + 소주제 최대 3장
+export const EXTRA_SECTION_IMAGES = 6; // PLUS(extra_images): 썸네일 + 소주제 최대 6장
 
 export function scoreAsset(a: Asset, want: string[], usage: "thumbnail" | "section_image", level: string[] = []) {
   const overlap = want.filter((t) => a.tags.includes(t)).length;
@@ -79,12 +80,12 @@ export interface PlannedImage { target: ImageTarget; copy: ImageCopy; candidates
  * 이미 생성된 글(본문·소제목·체크 항목·image_tags)로 카드뉴스 이미지 자리를 채운다. 새 LLM 호출 없음.
  * 썸네일 + 체크 항목이 있는 소주제(정리 카드) 또는 태그가 있는 소주제를 최대 3장.
  */
-export function planImages(d: Draft, imageTags: SlotTags[], contentType: string, assets: Asset[]): PlannedImage[] {
+export function planImages(d: Draft, imageTags: SlotTags[], contentType: string, assets: Asset[], maxSections = MAX_SECTION_IMAGES): PlannedImage[] {
   const tagsOf = (i: number) => imageTags.find((t) => t.section_index === i)?.tags ?? [];
   const sections = d.sections
     .map((s, i) => ({ i, rich: (s.bullets?.length ?? 0) >= 3, tags: tagsOf(i) }))
     .filter((x) => x.rich || x.tags.length)
-    .slice(0, MAX_SECTION_IMAGES);
+    .slice(0, maxSections);
   const targets: ImageTarget[] = [{ kind: "thumbnail", sectionIndex: null }, ...sections.map((x) => ({ kind: "section" as const, sectionIndex: x.i }))];
   const used = new Set<string>();
   const level = [...new Set(imageTags.flatMap((t) => t.tags).filter((t) => LEVEL_TAGS.includes(t)))];

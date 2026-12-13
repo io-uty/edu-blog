@@ -124,7 +124,7 @@ export async function GET(req: Request) {
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
   const { data, error } = await s.db
     .from("content_plans")
-    .select("id, status, recommended_title, planned_date, evidence_status, project_id, planning_reason")
+    .select("id, status, recommended_title, planned_date, evidence_status, project_id, planning_reason, content_type:content_outline->>appContentType")
     .eq("tenant_id", s.tenantId)
     .gte("planned_date", `${month}-01`)
     .lt("planned_date", `${next}-01`)

@@ -34,6 +34,7 @@ export interface UsageSummary {
   expiresAt: string | null;
   content: { used: number; limit: number | null };
   image: { used: number; limit: number | null };
+  features: string[]; // 이용 중인 요금제 기능(화면에서 PLUS 기능 표시용, 서버 검증은 requireFeature)
 }
 
 /** 이번 이용 기간의 사용량(권한 계산은 current_entitlement 한 곳). 이용할 수 없으면 plan=null */
@@ -45,6 +46,7 @@ export async function summary(tenantId: string): Promise<UsageSummary> {
     expiresAt: e.periodEnd,
     content: e.hasAccess ? e.usage.content : { used: e.usage.content.used, limit: 0 },
     image: e.hasAccess ? e.usage.image : { used: e.usage.image.used, limit: 0 },
+    features: e.hasAccess ? e.features : [],
   };
 }
 

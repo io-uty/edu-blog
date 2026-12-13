@@ -5,6 +5,7 @@ export interface UsageInfo {
   expiresAt: string | null;
   content: { used: number; limit: number | null };
   image: { used: number; limit: number | null };
+  features?: string[];
 }
 export interface PlanInfo {
   id: string;

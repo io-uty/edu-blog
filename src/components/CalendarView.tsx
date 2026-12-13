@@ -3,15 +3,26 @@
 // 월간 발행 계획(PLUS monthly_calendar) + 시즌 기획 제안(PLUS season_planning).
 // 달력에는 발행 예정일이 있는 기획안만 놓인다. 제안은 규칙 기반(비용 없음)이고, 원장이 고른 것만 기획안으로 만든다(1건당 기획안 1회).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Layers, Loader2, Sparkles } from "lucide-react";
+import { runInOrder } from "@/lib/batchRun";
 import type { Route } from "./Studio";
 import { PageHeader } from "./ui";
 
-interface PlanRow { id: string; status: "draft" | "approved" | "used" | string; recommended_title: string | null; planned_date: string; evidence_status: string | null; project_id: string | null }
+interface PlanRow { id: string; status: "draft" | "approved" | "used" | string; recommended_title: string | null; planned_date: string; evidence_status: string | null; project_id: string | null; content_type: string | null }
+/** 일괄 생성(PLUS batch_generate): 브라우저가 기존 글 생성(/api/generate)을 하나씩 차례로 부른다. 차감·권한은 글마다 서버가 확인. */
+export interface BatchApi {
+  allowed: boolean;
+  left: number; // 남은 글 생성 수(무제한이면 Infinity)
+  busy: boolean;
+  run: (p: { id: string; title: string; contentType: string }) => Promise<string>; // "ok" | "quota" | 실패 문구
+}
+type BatchState = Record<string, "queued" | "running" | "done" | "quota" | string>;
+export const BATCH_MAX = 5;
 interface Suggestion { plannedDate: string; key: string; title: string; contentType: string; reasons: string[]; evidence: "VERIFIED" | "PARTIAL" | "UNVERIFIED"; exam: { title: string; schoolName: string; start: string } | null }
 type Locked = { code: string; error: string } | null;
 
 const STATUS: Record<string, string> = { draft: "기획안 확인 전", approved: "승인됨 · 글 만들기 전", used: "글 만듦" };
+const RUN_LABEL = (r: string) => (r === "queued" ? "일괄 생성 대기" : r === "running" ? "글 만드는 중…" : r === "done" ? "글 만듦" : r === "quota" ? "한도 소진으로 멈춤" : `실패: ${r}`);
 const EVIDENCE: Record<Suggestion["evidence"], string> = { VERIFIED: "근거 확인됨", PARTIAL: "근거 일부", UNVERIFIED: "근거 부족" };
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -31,7 +42,7 @@ async function call(url: string, init?: RequestInit) {
   return j;
 }
 
-export default function CalendarView({ enabled, notify, go }: { enabled: boolean; notify: (m: string) => void; go: (r: Route) => void }) {
+export default function CalendarView({ enabled, notify, go, batch }: { enabled: boolean; notify: (m: string) => void; go: (r: Route) => void; batch: BatchApi }) {
   const today = kToday();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [plans, setPlans] = useState<PlanRow[] | null>(null);
@@ -40,6 +51,9 @@ export default function CalendarView({ enabled, notify, go }: { enabled: boolean
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [runs, setRuns] = useState<BatchState>({});
+  const running = Object.values(runs).includes("running");
 
   const load = useCallback(async () => {
     setError(null);
@@ -100,6 +114,24 @@ export default function CalendarView({ enabled, notify, go }: { enabled: boolean
     }
   };
 
+  // 고른 기획안을 차례로 글로 만든다. 하나가 실패해도 다음 것은 계속, 한도가 끝나면 멈춘다.
+  const runBatch = async (ids: string[]) => {
+    const byId = new Map((plans ?? []).map((p) => [p.id, p]));
+    const end = await runInOrder(
+      ids.filter((id) => byId.has(id)),
+      (id) => batch.run({ id, title: byId.get(id)!.recommended_title || "", contentType: byId.get(id)!.content_type || "" }),
+      (id, st) => setRuns((r) => ({ ...r, [id]: st })),
+    );
+    if (end === "quota") notify("글 생성 한도를 모두 써서 멈췄어요. 남은 기획안은 한도가 채워진 뒤 다시 만들어 주세요.");
+    setPick(new Set());
+    load();
+  };
+  const startBatch = () => {
+    const ids = [...pick];
+    if (ids.length > batch.left) return notify(`남은 글 생성은 ${batch.left}건이에요. ${ids.length}개 중 ${batch.left}개 이하로 골라 주세요.`);
+    runBatch(ids);
+  };
+
   const move = async (p: PlanRow, d: string) => {
     if (!d || d === p.planned_date) return;
     setBusy(`move:${p.id}`);
@@ -120,11 +152,26 @@ export default function CalendarView({ enabled, notify, go }: { enabled: boolean
 
   const Item = ({ p }: { p: PlanRow }) => (
     <div className="rounded-xl bg-brand-soft/60 p-2 text-[14px] leading-snug">
+      {batch.allowed && p.status === "approved" && (
+        <label className="mb-1 flex items-center gap-1.5 text-[13px] text-sub">
+          <input
+            type="checkbox"
+            className="h-4 w-4"
+            checked={pick.has(p.id)}
+            disabled={running || (!pick.has(p.id) && pick.size >= BATCH_MAX)}
+            onChange={(e) => setPick((c) => { const n = new Set(c); if (e.target.checked) n.add(p.id); else n.delete(p.id); return n; })}
+          />
+          일괄 생성에 넣기
+        </label>
+      )}
       <button type="button" className="block w-full text-left font-semibold hover:underline disabled:no-underline" disabled={p.status === "used"} onClick={() => go({ name: "compose", id: p.id })}>
         {p.recommended_title || "제목 없는 기획안"}
       </button>
       <span className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-sub">
-        {STATUS[p.status] ?? p.status}
+        {runs[p.id] ? RUN_LABEL(runs[p.id]) : STATUS[p.status] ?? p.status}
+        {runs[p.id] && !["queued", "running", "done", "quota"].includes(runs[p.id]) && !running && (
+          <button type="button" className="font-semibold text-brand hover:underline" onClick={() => runBatch([p.id])}>다시 시도</button>
+        )}
         {p.status !== "used" && (
           <label className="inline-flex items-center gap-1">
             <span className="sr-only">예정일 바꾸기</span>
@@ -200,6 +247,33 @@ export default function CalendarView({ enabled, notify, go }: { enabled: boolean
                 </div>
               )}
             </section>
+
+            {(plans.some((p) => p.status === "approved") || Object.keys(runs).length > 0) && (
+              <section className="flex flex-wrap items-center gap-3 rounded-3xl border border-line bg-white p-4">
+                <Layers size={20} className="text-brand" />
+                <div className="min-w-[200px] flex-1">
+                  <p className="text-[16px] font-bold">여러 글 한 번에 만들기</p>
+                  <p className="text-[14px] text-sub">
+                    {batch.allowed
+                      ? `승인한 기획안을 최대 ${BATCH_MAX}개 골라 차례로 글을 만들어요. 글마다 생성 1건이 차감돼요${Number.isFinite(batch.left) ? ` (남은 ${batch.left}건)` : ""}. 만드는 동안 이 화면을 닫지 마세요.`
+                      : "PLUS 요금제에서 승인한 기획안 여러 개를 한 번에 글로 만들 수 있어요."}
+                  </p>
+                  {Object.keys(runs).length > 0 && (
+                    <p className="mt-1 text-[14px] font-semibold">
+                      {Object.values(runs).filter((x) => x === "done").length} / {Object.keys(runs).length} 완료
+                      {running ? " · 만드는 중" : ""}
+                    </p>
+                  )}
+                </div>
+                {batch.allowed ? (
+                  <button type="button" className="btn btn-primary" disabled={running || batch.busy || pick.size === 0} onClick={startBatch}>
+                    {running ? <Loader2 size={16} className="animate-spin" /> : null} 고른 {pick.size}개 글 만들기
+                  </button>
+                ) : (
+                  <button type="button" className="btn" onClick={() => go({ name: "billing" })}>요금제 보기</button>
+                )}
+              </section>
+            )}
 
             {/* 넓은 화면: 달력, 좁은 화면: 날짜 목록 */}
             <div className="hidden overflow-hidden rounded-3xl border border-line bg-white md:block">

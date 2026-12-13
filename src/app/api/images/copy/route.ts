@@ -5,7 +5,7 @@ import { systemPrompt } from "@/lib/prompts";
 import { DraftSchema } from "@/lib/schemas";
 import { stripFmt } from "@/lib/richtext";
 import { getCtx } from "@/lib/requestCtx";
-import { requireFeature } from "@/lib/entitlements";
+import { getEntitlement, requireFeature } from "@/lib/entitlements";
 import { DAY, allow, tooMany } from "@/lib/rateLimit";
 import { logEvent } from "@/lib/usage";
 
@@ -24,6 +24,7 @@ const Body = z.object({
   auto: z.boolean().optional(),
 });
 const MAX_SECTION_IMAGES = 4; // 썸네일 포함 최대 5장
+const EXTRA_SECTION_IMAGES = 6; // PLUS(extra_images): 썸네일 포함 최대 7장
 
 /** 썸네일 + 소주제별 이미지에 들어갈 문구를 만든다. 글자는 이후 코드로 렌더링한다. */
 export async function POST(req: Request) {
@@ -37,6 +38,8 @@ export async function POST(req: Request) {
   if (got.session && !(await allow(`image-copy:${got.session.user.id}`, 100, DAY)))
     return tooMany("오늘 이미지 문구 만들기 사용 한도(100회)를 넘었습니다. 내일 다시 이용해 주세요.");
   const { ctx } = got;
+  const extra = got.session?.tenantId ? (await getEntitlement(got.session.tenantId).catch(() => null))?.features.includes("extra_images") : false;
+  const maxSections = extra ? EXTRA_SECTION_IMAGES : MAX_SECTION_IMAGES;
   const targets: ImageTarget[] = p.data.targets ?? [
     { kind: "thumbnail", sectionIndex: null },
     ...draft.sections.map((_, i) => ({ kind: "section" as const, sectionIndex: i })),
@@ -55,7 +58,7 @@ export async function POST(req: Request) {
     const rows = valid.map((t, i) => ({ t, item: items[i] }));
     if (!auto) return rows;
     const sections = rows.filter((r) => r.t.kind === "section");
-    const chosen = sections.filter((r) => r.item.use).slice(0, MAX_SECTION_IMAGES);
+    const chosen = sections.filter((r) => r.item.use).slice(0, maxSections);
     const keep = new Set((chosen.length ? chosen : sections.slice(0, 1)).map((r) => r.t.sectionIndex));
     return rows.filter((r) => r.t.kind === "thumbnail" || keep.has(r.t.sectionIndex));
   };
@@ -84,7 +87,7 @@ ${valid.map((t, i) => `${i + 1}. ${t.kind === "thumbnail" ? "썸네일(글 전�
 - eyebrow: 8자 이내. 썸네일은 과목·분야(예: 중등 영어), 소주제는 "POINT 01"처럼 번호.
 - sub: 16자 이내. 썸네일은 글이 다루는 범위를 짧게(예: "숙소부터 자습·상담까지"), 소주제는 핵심 한 줄. 필요 없으면 "".
 - points: 체크 항목 0~3개, 각 10자 이내. 본문의 bullets·소제목에서 가져온다.
-- use: ${auto ? `썸네일은 항상 true. 소주제 이미지는 글 성격에 맞게 1~${MAX_SECTION_IMAGES}장만 true로 고른다. 이미지가 있으면 이해가 빨라지는 소주제(단계·비교·체크리스트·핵심 장면)를 우선하고, 설명만으로 충분한 소주제는 false. 짧은 글이면 1~2장이면 된다.` : "항상 true."}
+- use: ${auto ? `썸네일은 항상 true. 소주제 이미지는 글 성격에 맞게 1~${maxSections}장만 true로 고른다. 이미지가 있으면 이해가 빨라지는 소주제(단계·비교·체크리스트·핵심 장면)를 우선하고, 설명만으로 충분한 소주제는 false. 짧은 글이면 1~2장이면 된다.` : "항상 true."}
 - visual: "scene"(사진 위에 제목) 또는 "card"(내용 정리 카드).
   · 썸네일은 항상 "scene".
   · 소주제는 기본 "scene". 단계·비교·체크리스트처럼 표로 정리해야 읽히는 소주제 1곳만 "card"로 할 수 있다.

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive } from "@/lib/derive";
 import { idbDel, idbSet } from "@/lib/idb";
 import { targetKey, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
-import { assetToDataUrl, planImages, type Asset, type SlotTags } from "@/lib/assetMatch";
+import { assetToDataUrl, EXTRA_SECTION_IMAGES, MAX_SECTION_IMAGES, planImages, type Asset, type SlotTags } from "@/lib/assetMatch";
 import type { Analysis, Draft, Plan } from "@/lib/schemas";
 import { verticalOf } from "@/lib/prompt/verticals";
 import { AUTO_CLOSING, AUTO_GREETING, DEFAULT_SETTINGS, loadSettings, saveSettings, type ImageLayout, type Settings } from "@/lib/settings";
@@ -527,7 +527,7 @@ export default function Studio() {
   async function placeImages(doc: DocRecord, tags: SlotTags[]): Promise<string | null> {
     const res = await fetch("/api/assets").catch(() => null);
     const assets: Asset[] = res?.ok ? ((await res.json()).assets ?? []) : [];
-    const plan = planImages(doc.draft, tags, doc.contentType, assets);
+    const plan = planImages(doc.draft, tags, doc.contentType, assets, billing?.usage?.features?.includes("extra_images") ? EXTRA_SECTION_IMAGES : MAX_SECTION_IMAGES);
     const items: ImageItem[] = await Promise.all(
       plan.map(async (p) => {
         const id = newId();
@@ -550,8 +550,9 @@ export default function Studio() {
   }
 
   // ---------- 생성 ----------
-  async function generate(resume: boolean, override?: Partial<Form>) {
-    if (busy) return; // 생성 중 다시 눌러도 중복 생성·차감하지 않는다
+  /** 결과: "ok" | "quota"(한도 소진) | 실패 문구. batch 면 다 만든 뒤 편집 화면으로 가지 않는다(월간 계획 일괄 생성). */
+  async function generate(resume: boolean, override?: Partial<Form>, opts?: { planId?: string; batch?: boolean }): Promise<string> {
+    if (busy && !opts?.batch) return "이미 만드는 중입니다."; // 생성 중 다시 눌러도 중복 생성·차감하지 않는다
     setBusy(true);
     setGenError(null);
     if (!resume) {
@@ -582,14 +583,14 @@ export default function Studio() {
             .map((d) => postExcerpt(d.draft))
             .filter(Boolean),
           resume: resume ? cache.current : undefined,
-          planId: planRef.current ?? undefined,
+          planId: opts?.planId ?? planRef.current ?? undefined,
         }),
       });
       if (res.status === 402) {
         setBusy(false);
-        setQuotaHit(true);
+        if (!opts?.batch) setQuotaHit(true);
         loadUsage();
-        return;
+        return "quota";
       }
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({}));
@@ -685,14 +686,17 @@ export default function Studio() {
       setForm((f) => ({ ...f, topic: "" }));
       cache.current = {};
       setStages(IDLE);
+      if (opts?.batch) return "ok";
       celebrate();
       go({ name: "edit", id: doc.id });
+      return "ok";
     } else {
       setBusy(false);
       if (failedMsg) {
-        setGenError(failedMsg);
+        if (!opts?.batch) setGenError(failedMsg);
         if (cloud) loadUsage(); // 실패한 생성은 서버가 차감을 되돌린다
       }
+      return failedMsg ?? "글을 만들지 못했습니다.";
     }
   }
 
@@ -970,7 +974,19 @@ export default function Studio() {
   } else if (route.name === "students") {
     view = <StudentsView key={route.id ?? ""} id={route.id} enabled={!!cloud?.tenantId} notify={notify} />;
   } else if (route.name === "calendar") {
-    view = <CalendarView enabled={!!cloud?.tenantId} notify={notify} go={go} />;
+    view = (
+      <CalendarView
+        enabled={!!cloud?.tenantId}
+        notify={notify}
+        go={go}
+        batch={{
+          allowed: !!billing?.usage?.features?.includes("batch_generate"),
+          left: contentLeft(billing?.usage ?? null),
+          busy,
+          run: (p: { id: string; title: string; contentType: string }) => generate(false, { topic: p.title.slice(0, 200), contentType: p.contentType || form.contentType, memo: "" }, { planId: p.id, batch: true }),
+        }}
+      />
+    );
   } else if (route.name === "consults") {
     view = <ConsultsView enabled={!!cloud?.tenantId} notify={notify} />;
   } else if (!doc || !derived) {
