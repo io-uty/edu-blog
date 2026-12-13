@@ -1,6 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { getSettings } from "./appSettings";
+import { notifySubscription } from "./mail";
 import { paymentConfig, type PayMode } from "./payments";
 import { supabaseAdmin } from "./supabase/server";
 
@@ -209,6 +210,7 @@ export async function chargeSubscription(subId: string, auto: boolean): Promise<
       console.error("[billing:apply]", error.message);
       return { ok: false, pending: true, code: "APPLY", message: "결제는 완료됐고 구독 반영이 지연되고 있습니다. 잠시 뒤 새로고침해 주세요." };
     }
+    await notifySubscription(sub.id, "paid", orderId, { amount, receiptUrl: r.raw.receiptUrl as string | null });
     return { ok: true };
   }
   if (r.unknown) return { ok: false, pending: true, code: r.code, message: r.message };
@@ -217,14 +219,16 @@ export async function chargeSubscription(subId: string, auto: boolean): Promise<
   if (auto) {
     const { retry_days } = (await getSettings()).billing_policy;
     const next = retry_days[sub.retry_count];
+    const retryAt = next == null ? null : new Date(Date.now() + next * 86_400_000).toISOString();
     await admin
       .from("subscriptions")
       .update(
         next == null
           ? { status: "expired", next_attempt_at: null, updated_at: new Date().toISOString() } // 재시도 끝
-          : { status: "past_due", retry_count: sub.retry_count + 1, next_attempt_at: new Date(Date.now() + next * 86_400_000).toISOString(), updated_at: new Date().toISOString() },
+          : { status: "past_due", retry_count: sub.retry_count + 1, next_attempt_at: retryAt, updated_at: new Date().toISOString() },
       )
       .eq("id", sub.id);
+    await notifySubscription(sub.id, "payment_failed", orderId, { amount, retryAt, reason: r.message });
   }
   return { ok: false, code: r.code, message: r.message };
 }
@@ -234,7 +238,7 @@ export async function reconcilePending(): Promise<number> {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("payments")
-    .select("order_id, amount")
+    .select("order_id, amount, subscription_id")
     .eq("provider", "toss")
     .eq("status", "pending")
     .not("subscription_id", "is", null)
@@ -246,7 +250,10 @@ export async function reconcilePending(): Promise<number> {
     if (!b) continue;
     if (b.status === "DONE") {
       const v = verified(b, p.order_id, p.amount);
-      if (v.ok && !(await admin.rpc("apply_subscription_payment", { p_order: p.order_id, p_payment_key: v.paymentKey, p_raw: v.raw })).error) n++;
+      if (v.ok && !(await admin.rpc("apply_subscription_payment", { p_order: p.order_id, p_payment_key: v.paymentKey, p_raw: v.raw })).error) {
+        n++;
+        await notifySubscription(p.subscription_id!, "paid", p.order_id, { amount: p.amount, receiptUrl: v.raw.receiptUrl as string | null });
+      }
     } else if (["ABORTED", "EXPIRED", "CANCELED"].includes(String(b.status))) {
       await admin.from("payments").update({ status: "failed", failure_code: String(b.status), updated_at: new Date().toISOString() }).eq("order_id", p.order_id).eq("status", "pending");
       n++;

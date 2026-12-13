@@ -4,6 +4,7 @@ import { billingConfig, chargeSubscription, customerKeyFor, encrypt, issueBillin
 import { getEntitlement } from "@/lib/entitlements";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { getSession, supabaseAdmin, UNAUTHORIZED, type TenantSession } from "@/lib/supabase/server";
+import { notifySubscription } from "@/lib/mail";
 import { logEvent } from "@/lib/usage";
 
 export const dynamic = "force-dynamic";
@@ -298,6 +299,7 @@ async function cancel(s: S) {
     .from("subscriptions")
     .update({ status: ent.hasAccess ? "canceled" : "expired", cancel_at_period_end: true, canceled_at: nowIso(), convert_confirmed_at: null, next_plan: null, next_attempt_at: null, updated_at: nowIso() })
     .eq("id", ent.subscriptionId);
+  await notifySubscription(ent.subscriptionId, "canceled", `canceled:${nowIso()}`, { date: ent.hasAccess ? ent.periodEnd : null });
   return Response.json({ ok: true, until: ent.hasAccess ? ent.periodEnd : null });
 }
 

@@ -2294,6 +2294,24 @@ update public.subscriptions
          (select jsonb_agg(distinct x) from jsonb_array_elements_text(coalesce(next_plan->'entitlements', '[]') || '["student_crm", "consult_notes"]') x))
  where next_plan ? 'entitlements' and next_plan->>'plan_id' in ('basic', 'plus');
 
+-- ===== 20261213000002_mail_log.sql =====
+-- 구독 안내 메일 발송 기록: 같은 (종류, 구독·기간 키) 메일은 한 번만 보낸다(선점 후 발송).
+-- 받는 주소·본문은 남기지 않는다(개인정보 최소화). 학원을 지우면 같이 지워진다.
+-- 롤백: drop table public.mail_log;
+create table public.mail_log (
+  id              uuid primary key default gen_random_uuid(),
+  tenant_id       uuid references public.tenants(id) on delete cascade,
+  subscription_id uuid,
+  kind            text not null check (kind in ('trial_d3', 'trial_d0', 'paid', 'payment_failed', 'canceled', 'expired')),
+  dedupe_key      text not null,
+  status          text not null default 'claimed' check (status in ('claimed', 'sent')),
+  provider_id     text,
+  created_at      timestamptz not null default now(),
+  unique (kind, dedupe_key)
+);
+alter table public.mail_log enable row level security; -- 정책 없음: 서버(service_role)만 쓴다
+grant all on public.mail_log to service_role;
+
 -- ===== 적용 기록 =====
 create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now());
 alter table public._bbolog_migrations enable row level security;
@@ -2335,6 +2353,7 @@ insert into public._bbolog_migrations (name) values
   ('20261211000001_students.sql'),
   ('20261211000002_tuition_sms.sql'),
   ('20261211000003_consults.sql'),
-  ('20261213000001_student_feature_keys.sql')
+  ('20261213000001_student_feature_keys.sql'),
+  ('20261213000002_mail_log.sql')
 on conflict do nothing;
 commit;
