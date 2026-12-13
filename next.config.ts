@@ -16,6 +16,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // 관리자 > 출시 준비가 코드의 마지막 마이그레이션 이름을 읽는다
+  outputFileTracingIncludes: { "/api/admin/launch": ["./supabase/migrations/*.sql"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

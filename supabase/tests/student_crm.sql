@@ -91,3 +91,16 @@ begin
   raise notice '학생 관리 격리 테스트 통과';
 end $$;
 reset role;
+
+-- 기획안은 서버만 만든다(20261213000003): 클라이언트 insert 차단
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$
+declare ok boolean := false;
+begin
+  begin insert into content_plans (tenant_id) values ('c1000000-0000-0000-0000-000000000000');
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, '클라이언트가 기획안을 직접 만듦';
+  raise notice '기획안 직접 생성 차단 테스트 통과';
+end $$;
+reset role;

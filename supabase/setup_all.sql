@@ -2312,9 +2312,38 @@ create table public.mail_log (
 alter table public.mail_log enable row level security; -- 정책 없음: 서버(service_role)만 쓴다
 grant all on public.mail_log to service_role;
 
+-- ===== 20261213000003_content_plans_server_insert.sql =====
+-- 기획안(content_plans)은 서버(/api/content-plans, 주제 추천 권한 확인 후)만 만든다.
+-- 전에는 로그인한 사용자가 Supabase 로 직접 insert 할 수 있어, 주제 추천이 없는 요금제도 기획안 경로로 글을 만들 수 있었다.
+-- 조회·수정(검토·승인)·삭제 정책은 그대로 둔다.
+-- 롤백: grant insert on public.content_plans to authenticated;
+--       create policy content_plans_insert on public.content_plans for insert with check (public.is_member(tenant_id));
+drop policy if exists content_plans_insert on public.content_plans;
+revoke insert on public.content_plans from authenticated;
+
+-- ===== 20261213000004_cron_runs.sql =====
+-- 크론 마지막 실행 기록(관리자 > 출시 준비에서 "최근 24시간 안에 돌았는지" 확인용). 서버만 쓴다.
+-- 롤백: drop table public.cron_runs;
+create table public.cron_runs (
+  name    text primary key,
+  ran_at  timestamptz not null default now(),
+  result  jsonb not null default '{}'
+);
+alter table public.cron_runs enable row level security;
+grant all on public.cron_runs to service_role;
+
+-- 출시 준비 점검이 마이그레이션 적용 기록을 읽을 수 있게(scripts/db-migrate.sh 가 만든 표, 없으면 건너뜀)
+do $$
+begin
+  if to_regclass('public._bbolog_migrations') is not null then
+    grant select on public._bbolog_migrations to service_role;
+  end if;
+end $$;
+
 -- ===== 적용 기록 =====
 create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now());
 alter table public._bbolog_migrations enable row level security;
+grant select on public._bbolog_migrations to service_role;
 insert into public._bbolog_migrations (name) values
   ('20261119000001_saas_core.sql'),
   ('20261120000001_app_fields.sql'),
@@ -2354,6 +2383,8 @@ insert into public._bbolog_migrations (name) values
   ('20261211000002_tuition_sms.sql'),
   ('20261211000003_consults.sql'),
   ('20261213000001_student_feature_keys.sql'),
-  ('20261213000002_mail_log.sql')
+  ('20261213000002_mail_log.sql'),
+  ('20261213000003_content_plans_server_insert.sql'),
+  ('20261213000004_cron_runs.sql')
 on conflict do nothing;
 commit;

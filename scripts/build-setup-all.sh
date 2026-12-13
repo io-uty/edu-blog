@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.."
   printf '\n-- ===== 적용 기록 =====\n'
   echo "create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now());"
   echo "alter table public._bbolog_migrations enable row level security;"
+  echo "grant select on public._bbolog_migrations to service_role;"
   echo "insert into public._bbolog_migrations (name) values"
   ls supabase/migrations/*.sql | xargs -n1 basename | sed "s/.*/  ('&')/" | paste -sd, - | sed 's/,/,\n/g'
   echo "on conflict do nothing;"

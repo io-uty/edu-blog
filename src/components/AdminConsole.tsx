@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { CircleCheck, CircleX, Loader2, RefreshCw, X } from "lucide-react";
 import AdminView from "./AdminView";
 import { FEATURES, STATUS_LABEL, type Feature, type SubStatus } from "@/lib/plans";
 
@@ -9,6 +9,7 @@ import { FEATURES, STATUS_LABEL, type Feature, type SubStatus } from "@/lib/plan
 
 const TABS = [
   ["stats", "현황"],
+  ["launch", "출시 준비"],
   ["users", "사용자"],
   ["plans", "요금제"],
   ["billing", "결제"],
@@ -443,6 +444,39 @@ function Settings() {
 }
 
 /* ---------- 로그 ---------- */
+/* ---------- 출시 준비 ---------- */
+function Launch() {
+  const { data, err, load } = useLoad<{ checks: { group: string; label: string; ok: boolean; detail?: string }[] }>("/api/admin/launch");
+  const checks = data?.checks ?? [];
+  const groups = [...new Set(checks.map((c) => c.group))];
+  const left = checks.filter((c) => !c.ok).length;
+  return (
+    <Box
+      title="출시 준비 점검"
+      desc={data ? (left ? `남은 항목 ${left}개. 값은 보여 주지 않고 설정 여부만 확인합니다.` : "모든 항목이 준비됐습니다.") : "확인하는 중…"}
+      right={<button className="btn h-9 px-3 text-[13px]" onClick={load}><RefreshCw size={14} /> 다시 확인</button>}
+    >
+      {err && <p className="text-[14px] text-warn">{err}</p>}
+      <div className="space-y-5">
+        {groups.map((g) => (
+          <div key={g}>
+            <h3 className="mb-1.5 text-[14px] font-semibold text-sub">{g}</h3>
+            <ul className="divide-y divide-line rounded-2xl border border-line">
+              {checks.filter((c) => c.group === g).map((c) => (
+                <li key={c.label} className="flex items-start gap-3 px-4 py-3 text-[15px]">
+                  {c.ok ? <CircleCheck size={18} className="mt-0.5 shrink-0 text-ok" aria-label="완료" /> : <CircleX size={18} className="mt-0.5 shrink-0 text-warn" aria-label="미완" />}
+                  <span className="flex-1">{c.label}</span>
+                  {c.detail && <span className="text-right text-[13px] text-sub">{c.detail}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Box>
+  );
+}
+
 function Logs() {
   const { data, err, load } = useLoad<{ audit: any[]; security: any[] }>("/api/admin/logs");
   if (!data) return <Loading err={err} />;
@@ -487,6 +521,7 @@ export default function AdminConsole() {
       ) : (
         <div className="flex-1 overflow-y-auto bg-bg2/60">
           <div className="mx-auto max-w-[1280px] space-y-5 px-5 py-6 md:px-8">
+            {tab === "launch" && <Launch />}
             {tab === "users" && <Users notify={notify} />}
             {tab === "plans" && <Plans notify={notify} />}
             {tab === "billing" && <Billing />}

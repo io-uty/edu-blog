@@ -1,6 +1,7 @@
 import { billingConfig, chargeSubscription, reconcilePending } from "@/lib/billing";
 import { purgeOldAudio } from "@/lib/consultRun";
 import { cronAuthorized as authorized } from "@/lib/cronAuth";
+import { recordCronRun } from "@/lib/launchCheck";
 import { notifySubscription } from "@/lib/mail";
 import { trialReminderKind } from "@/lib/mailTemplates";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -44,5 +45,6 @@ export async function GET(req: Request) {
     if (kind) sent(await notifySubscription(s.id, kind, `${kind}:${s.trial_ends_at}`, { date: s.trial_ends_at }));
   }
   console.log("[cron:billing]", JSON.stringify(out));
+  await recordCronRun("billing", out);
   return Response.json(out);
 }

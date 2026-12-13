@@ -1,5 +1,6 @@
 import { cronAuthorized } from "@/lib/cronAuth";
 import { getEntitlement } from "@/lib/entitlements";
+import { recordCronRun } from "@/lib/launchCheck";
 import { deliverTuitionNotice, SMS_READY } from "@/lib/sms";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { crmTenants, kstToday, noticeBlock, noticeBody } from "@/lib/tuitionNotice";
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
   if (!cronAuthorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
   if (!SMS_READY) {
     console.warn("[cron:sms] 문자 키가 없어 보내지 않았습니다(SMS_API_KEY·SMS_API_SECRET·SMS_SENDER).");
+    await recordCronRun("sms", { skipped: "SMS_NOT_CONFIGURED" });
     return Response.json({ skipped: "SMS_NOT_CONFIGURED" });
   }
   const admin = supabaseAdmin();
@@ -65,5 +67,6 @@ export async function GET(req: Request) {
     out[r.status]++;
   }
   console.log("[cron:sms]", JSON.stringify(out));
+  await recordCronRun("sms", out);
   return Response.json(out);
 }

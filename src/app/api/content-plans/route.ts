@@ -7,7 +7,7 @@ import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { findRecommendation } from "@/lib/recommendData";
 import { getCtx } from "@/lib/requestCtx";
 import { requireFeature } from "@/lib/entitlements";
-import type { TenantSession } from "@/lib/supabase/server";
+import { supabaseAdmin, type TenantSession } from "@/lib/supabase/server";
 import { saveLlmCalls } from "@/lib/usage";
 
 export const runtime = "nodejs";
@@ -57,7 +57,8 @@ export async function POST(req: Request) {
   }
   const out = run.result;
 
-  const { data, error } = await s.db
+  // 기획안은 서버만 만든다(클라이언트 insert 권한 없음, 20261213000003): 주제 추천 권한을 위에서 확인했다
+  const { data, error } = await supabaseAdmin()
     .from("content_plans")
     .insert({
       tenant_id: s.tenantId,
