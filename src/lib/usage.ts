@@ -3,10 +3,10 @@ import { supabaseAdmin } from "./supabase/server";
 import type { LlmCall } from "./llm";
 import { getEntitlement } from "./entitlements";
 
-export type UsageType = "content" | "image";
+export type UsageType = "content" | "image" | "sms";
 
 /** 한도 안에서 사용량을 차감한다(같은 키로 다시 부르면 다시 차감하지 않음). DB 함수가 학원 단위로 잠그고 계산한다. */
-export async function consume(tenantId: string, userId: string, type: UsageType, key: string, projectId: string | null = null) {
+export async function consume(tenantId: string, userId: string | null, type: UsageType, key: string, projectId: string | null = null) {
   const { data, error } = await supabaseAdmin().rpc("consume_usage", {
     p_tenant: tenantId,
     p_user: userId,
@@ -21,7 +21,7 @@ export async function consume(tenantId: string, userId: string, type: UsageType,
 }
 
 /** 생성이 실패하면 차감을 되돌린다(같은 요청은 한 번만 환불). */
-export async function refund(tenantId: string, userId: string, type: UsageType, key: string) {
+export async function refund(tenantId: string, userId: string | null, type: UsageType, key: string) {
   const { error } = await supabaseAdmin()
     .from("usage_ledger")
     .insert({ tenant_id: tenantId, user_id: userId, usage_type: type, quantity: -1, idempotency_key: `refund:${key}` });

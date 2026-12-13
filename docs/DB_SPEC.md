@@ -6,7 +6,7 @@ DBeaver로 접속해 직접 값을 고칠 때 이 문서를 보면 됩니다.
 > **직접 수정할 때 지킬 것**
 > - `id`, `*_id`, `created_at`은 고치지 않습니다. 행을 새로 넣을 때는 비워 두면 기본값이 들어갑니다.
 > - `usage_ledger`, `payments`, `admin_audit`는 기록용입니다. 지우거나 고치지 말고, 바로잡을 일이 있으면 행을 새로 넣습니다.
-> - 학원(`tenants`) 행을 지우면 그 학원의 글·이미지·구독·결제·사용 기록이 모두 같이 지워집니다(cascade).
+> - 학원(`tenants`) 행을 지우면 그 학원의 글·이미지·학생 명단·구독·결제·사용 기록이 모두 같이 지워집니다(cascade).
 > - 회원 계정 자체(로그인 정보)는 `auth.users`에 있습니다. 지우거나 비밀번호를 바꿀 때는 DB가 아니라 Supabase 대시보드 → Authentication에서 합니다.
 
 ---
@@ -22,6 +22,9 @@ auth.users (Supabase 로그인 계정)
                           ├─ tenant_brands            학원 소개·브랜드          1:1
                           ├─ tenant_content_settings  말투·키워드·문체          1:1
                           ├─ tenant_sources           홈페이지 등 출처 기록     1:N
+                          ├─ students                 학생 명단                 1:N
+                          ├─ consults                 학부모 상담 1건           1:N
+                          │    └─ consult_notes       학생별 상담 정리          1:N
                           ├─ projects                 작성한 글                 1:N
                           │    └─ project_images      글의 이미지               1:N
                           ├─ subscriptions            이용권(체험·생성권·무제한) 1:N
@@ -214,6 +217,88 @@ select activate_subscription('주문번호(order_id)', null, '{}'::jsonb);
 | extracted | jsonb | 추출 결과 |
 | checked_at, created_at | timestamptz | |
 
+#### `students` — 학생 명단
+결제 안내 문자·학부모 상담 관리가 이 명단을 씁니다. 학원 소속 회원은 읽을 수 있고, 학원 관리자(owner·admin)만 추가·수정·삭제합니다.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | uuid PK | |
+| tenant_id | uuid FK→tenants | 학원을 지우면 같이 지워짐 |
+| name | text | 학생 이름(1~40자) |
+| grade | text | 학년(예: 중2). 자유 입력 |
+| school_id | uuid FK→schools | 다니는 학교(없어도 됨). 학교가 지워지면 null |
+| parent_name | text | 학부모 이름 |
+| parent_phone | text | 학부모 휴대폰. **숫자만** `01012345678` 형식(하이픈 넣으면 저장 안 됨) |
+| tuition_amount | int | 원비(원) |
+| billing_day | smallint | 매달 결제 안내를 보낼 날(1~31) |
+| sms_enabled | boolean =false | 결제 안내 문자를 보낼지 |
+| status | text ='active' | active(재원) / paused(휴원) / left(퇴원) |
+| memo | text | 메모 |
+| created_at, updated_at | timestamptz | |
+
+#### `tenant_sms_settings` — 결제 안내 문자 문구(학원당 1행)
+저장한 학원만 매일 09:00(KST) 자동 발송 대상입니다. 치환자: `{학생이름} {학부모이름} {금액} {월} {학원이름} {계좌}`.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| tenant_id | uuid PK FK→tenants | |
+| template | text | 문구(600자까지) |
+| bank_text | text | `{계좌}` 자리에 들어갈 계좌 안내 |
+| updated_at | timestamptz | |
+
+#### `sms_messages` — 문자 발송 기록 (기록용)
+같은 학생·같은 종류·같은 달(`student_id, kind, period`)은 한 행만 생깁니다(중복 발송 차단). `failed` 행만 다시 보낼 수 있습니다. 서버만 씁니다.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | uuid PK | |
+| tenant_id | uuid FK→tenants | |
+| student_id | uuid FK→students | 학생을 지우면 null |
+| phone, body | text | 보낸 번호·내용 |
+| kind | text | `tuition` |
+| period | text | `2026-12` |
+| status | text | queued(보내는 중) / sent / failed. 오래 queued 로 멈춘 행은 직접 `failed` 로 바꾸면 다시 보낼 수 있음 |
+| provider_message_id | text | 솔라피 메시지 ID(mock 이면 `mock_…`) |
+| error | text | 실패 이유 |
+| sent_at, created_at | timestamptz | |
+
+#### `tuition_payments` — 이번 달 납부 표시
+원장이 「납부 완료」를 누르면 생깁니다. 납부한 달은 안내 문자를 보내지 않습니다.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | uuid PK | |
+| tenant_id | uuid FK→tenants | |
+| student_id | uuid FK→students | 학생을 지우면 같이 지워짐 |
+| period | text | `2026-12` (학생·달마다 한 행) |
+| paid_at | timestamptz | |
+
+#### `consults` — 학부모 상담 1건
+녹음·휴대폰 녹음 파일·메모 중 하나로 들어온 상담. AI가 정리한 뒤 원장이 확인하고 「저장」해야 `confirmed` 가 됩니다. 소속 회원은 읽고, 학원 관리자만 씁니다.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | uuid PK | |
+| tenant_id | uuid FK→tenants | 학원을 지우면 같이 지워짐 |
+| consulted_at | date | 상담한 날(기본 오늘, 한국 시간) |
+| channel | text ='visit' | visit(방문) / phone(전화) / other(기타) |
+| source | text | recording(브라우저 녹음) / upload(파일 업로드) / memo(직접 입력) |
+| audio_path | text | 비공개 버킷 `consult-audio` 안 경로(`학원id/상담id.webm`). **등록 30일 뒤 크론이 파일을 지우고 null 로 바꿈** |
+| transcript | text | 음성을 글자로 바꾼 것 |
+| raw_memo | text | 직접 입력한 메모(4000자까지) |
+| status | text ='draft' | draft(정리 전·확인 전) / confirmed(저장됨) |
+| created_at | timestamptz | |
+
+#### `consult_notes` — 학생별 상담 정리
+상담 1건에 학생이 여러 명 나오면 학생마다 한 행. 학생을 지우면 그 학생의 정리도 지워집니다.
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | uuid PK | |
+| consult_id | uuid FK→consults | 상담을 지우면 같이 지워짐 |
+| tenant_id | uuid FK→tenants | |
+| student_id | uuid FK→students | |
+| summary | text | 요약 3~5줄 |
+| parent_concerns | jsonb | 학부모 걱정 `["단어 시험이 약함"]` |
+| agreed_actions | jsonb | 약속한 할 일 `[{"what": "방학 특강 안내", "due": "2026-12-20"}]` (due 는 null 가능) |
+| follow_up_date | date | 다음 상담 예정일. 학생의 **가장 최근 상담**의 값만 홈·학생 화면에 보임 |
+| tags | text[] | 성적·태도·진로·결제·특강 등 |
+| created_at | timestamptz | |
+
 ### 3-3. 글·이미지
 
 #### `projects` — 작성한 글
@@ -257,7 +342,7 @@ select activate_subscription('주문번호(order_id)', null, '{}'::jsonb);
 | unlimited | 무제한(운영) | 0 | 무제한 | 무제한 | 없음 | ✕ (운영자가 직접 지급) |
 | basic / pro | 예전 월 요금제 | | | | | ✕ |
 
-컬럼: `id`(text PK), `name`, `price`, `content_limit`·`image_limit`(**null = 무제한**), `period_days`, `features`(jsonb, `summary`가 결제 화면 설명), `is_trial`, `active`(false면 결제 화면에 안 보임).
+컬럼: `id`(text PK), `name`, `price`, `content_limit`·`image_limit`(**null = 무제한**), `sms_limit`(월 문자 건수, KST 달력 기준. null = 무제한, 0 = 사용 불가), `period_days`, `features`(jsonb, `summary`가 결제 화면 설명), `is_trial`, `active`(false면 결제 화면에 안 보임).
 
 #### `subscriptions` — 학원이 가진 이용권
 | 컬럼 | 타입 | 설명 |

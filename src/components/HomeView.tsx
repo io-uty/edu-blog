@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import type { UsageInfo } from "@/lib/billingTypes";
 import { daysLeft, STATUS_LABEL, type SubStatus } from "@/lib/plans";
 import type { DocRecord } from "@/lib/store";
+import { FollowUpsToday } from "./ConsultsView";
 import type { Route } from "./Studio";
 import { PageHeader } from "./ui";
 
@@ -73,6 +74,8 @@ export default function HomeView({ docs, usage, cloud, tenantName, go }: { docs:
               </button>
             </p>
           )}
+
+          {cloud && <FollowUpsToday />}
 
           {planLine && (
             <div className={`mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 py-1 pl-4 text-[14px] ${planLine.warn ? "border-warn" : "border-line"}`}>

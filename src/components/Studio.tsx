@@ -35,6 +35,8 @@ import { copyBusyKey, type ImageActions } from "./images";
 import { ListView } from "./Pages";
 import PublishView from "./PublishView";
 import SettingsView from "./SettingsView";
+import StudentsView from "./StudentsView";
+import ConsultsView from "./ConsultsView";
 import Sidebar, { type ApiState } from "./Sidebar";
 import { illustrationKey } from "./useRendered";
 import { getPhoto, listPhotoIds, pickPhoto, shrinkFile } from "@/lib/photos";
@@ -49,13 +51,16 @@ export type Route =
   | { name: "compose" }
   | { name: "list" }
   | { name: "settings" }
+  | { name: "students"; id?: string }
+  | { name: "consults" }
   | { name: "onboarding" }
   | { name: "edit"; id: string }
   | { name: "publish"; id: string };
 
 function parseHash(h: string): Route {
   const [name, id] = h.replace(/^#\/?/, "").split("/");
-  if (name === "list" || name === "settings" || name === "onboarding" || name === "billing" || name === "compose") return { name };
+  if (name === "list" || name === "settings" || name === "onboarding" || name === "billing" || name === "compose" || name === "consults") return { name };
+  if (name === "students") return id ? { name, id } : { name };
   if (name === "brand") return { name: "settings" };
   if ((name === "edit" || name === "publish") && id) return { name, id };
   return { name: "home" };
@@ -939,6 +944,10 @@ export default function Studio() {
         onEditTenant={() => go({ name: "onboarding" })}
       />
     );
+  } else if (route.name === "students") {
+    view = <StudentsView key={route.id ?? ""} id={route.id} enabled={!!cloud?.tenantId} notify={notify} />;
+  } else if (route.name === "consults") {
+    view = <ConsultsView enabled={!!cloud?.tenantId} notify={notify} />;
   } else if (!doc || !derived) {
     view = (
       <div className="m-auto text-center text-sub">

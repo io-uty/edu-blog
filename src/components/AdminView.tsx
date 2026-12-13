@@ -337,7 +337,7 @@ function TenantDrawer({ id, onClose, onDeleted }: { id: string; onClose: () => v
               <section>
                 <p className="label">사용 기록 (최근 {d.usage.length})</p>
                 {d.usage.slice(0, 20).map((u: any, i: number) => (
-                  <Row key={i} k={dt(u.created_at)} v={`${u.usage_type === "content" ? "글" : "이미지"} ${u.quantity > 0 ? `+${u.quantity} 사용` : `${u.quantity} 실패 환불`}`} />
+                  <Row key={i} k={dt(u.created_at)} v={`${u.usage_type === "content" ? "글" : u.usage_type === "sms" ? "문자" : "이미지"} ${u.quantity > 0 ? `+${u.quantity} 사용` : `${u.quantity} 실패 환불`}`} />
                 ))}
                 {d.usage.length === 0 && <p className="text-[13px] text-sub">사용 기록 없음</p>}
               </section>

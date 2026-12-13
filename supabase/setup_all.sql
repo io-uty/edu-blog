@@ -707,3 +707,81 @@ grant execute on function public.hit_rate_limit(text, integer, integer) to servi
 -- 20261127000001_grade_levels
 alter table public.tenant_content_settings add column if not exists grade_levels text[] not null default '{}';
 alter table public.tenant_content_settings add column if not exists academy_types text[] not null default '{}';
+
+-- 20261211000001_students (학원별 학생 명단)
+-- 이 파일에는 아직 schools(20261201000001) 가 없어서 학교 연결(FK)은 schools 가 있을 때만 건다.
+create table if not exists public.students (
+  id             uuid primary key default gen_random_uuid(),
+  tenant_id      uuid not null references public.tenants(id) on delete cascade,
+  name           text not null check (char_length(name) between 1 and 40),
+  grade          text,
+  school_id      uuid,
+  parent_name    text,
+  parent_phone   text check (parent_phone ~ '^01[016789][0-9]{7,8}$'),
+  tuition_amount integer check (tuition_amount >= 0),
+  billing_day    smallint check (billing_day between 1 and 31),
+  sms_enabled    boolean not null default false,
+  status         text not null default 'active' check (status in ('active', 'paused', 'left')),
+  memo           text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+do $$ begin
+  if to_regclass('public.schools') is not null then
+    alter table public.students add constraint students_school_id_fkey foreign key (school_id) references public.schools(id) on delete set null;
+  end if;
+end $$;
+create index if not exists students_tenant_status_idx on public.students (tenant_id, status);
+alter table public.students enable row level security;
+grant all on public.students to service_role;
+grant select, insert, update, delete on public.students to authenticated;
+create policy students_select on public.students for select using (public.is_member(tenant_id));
+create policy students_insert on public.students for insert with check (public.is_tenant_admin(tenant_id));
+create policy students_update on public.students for update using (public.is_tenant_admin(tenant_id)) with check (public.is_tenant_admin(tenant_id));
+create policy students_delete on public.students for delete using (public.is_tenant_admin(tenant_id));
+
+-- 20261211000003_consults (학부모 상담 기록. 음성 원본은 consult-audio 버킷, 30일 뒤 크론이 삭제)
+
+create table if not exists public.consults (
+  id           uuid primary key default gen_random_uuid(),
+  tenant_id    uuid not null references public.tenants(id) on delete cascade,
+  consulted_at date not null default ((now() at time zone 'Asia/Seoul')::date),
+  channel      text not null default 'visit' check (channel in ('visit', 'phone', 'other')),
+  source       text not null check (source in ('recording', 'upload', 'memo')),
+  audio_path   text,                                           -- consult-audio 버킷 안 경로. 지우면 null
+  transcript   text,
+  raw_memo     text check (char_length(raw_memo) <= 4000),
+  status       text not null default 'draft' check (status in ('draft', 'confirmed')),
+  created_at   timestamptz not null default now()
+);
+create index if not exists consults_tenant_created_idx on public.consults (tenant_id, created_at desc);
+create index if not exists consults_audio_purge_idx on public.consults (created_at) where audio_path is not null;
+
+create table if not exists public.consult_notes (
+  id              uuid primary key default gen_random_uuid(),
+  consult_id      uuid not null references public.consults(id) on delete cascade,
+  tenant_id       uuid not null references public.tenants(id) on delete cascade,
+  student_id      uuid not null references public.students(id) on delete cascade,
+  summary         text not null check (char_length(summary) <= 2000),
+  parent_concerns jsonb not null default '[]',                 -- ["단어 시험이 약함", ...]
+  agreed_actions  jsonb not null default '[]',                 -- [{"what": "...", "due": "2026-12-20" | null}]
+  follow_up_date  date,
+  tags            text[] not null default '{}',
+  created_at      timestamptz not null default now()
+);
+create index if not exists consult_notes_tenant_student_idx on public.consult_notes (tenant_id, student_id);
+create index if not exists consult_notes_consult_idx on public.consult_notes (consult_id);
+
+-- 학생 명단과 같은 기준: 소속 학원은 읽고, 학원 관리자만 쓴다
+alter table public.consults      enable row level security;
+alter table public.consult_notes enable row level security;
+grant all on public.consults, public.consult_notes to service_role;
+grant select, insert, update, delete on public.consults, public.consult_notes to authenticated;
+create policy consults_select on public.consults for select using (public.is_member(tenant_id));
+create policy consults_insert on public.consults for insert with check (public.is_tenant_admin(tenant_id));
+create policy consults_update on public.consults for update using (public.is_tenant_admin(tenant_id)) with check (public.is_tenant_admin(tenant_id));
+create policy consults_delete on public.consults for delete using (public.is_tenant_admin(tenant_id));
+create policy consult_notes_select on public.consult_notes for select using (public.is_member(tenant_id));
+create policy consult_notes_insert on public.consult_notes for insert with check (public.is_tenant_admin(tenant_id));
+create policy consult_notes_update on public.consult_notes for update using (public.is_tenant_admin(tenant_id)) with check (public.is_tenant_admin(tenant_id));
+create policy consult_notes_delete on public.consult_notes for delete using (public.is_tenant_admin(tenant_id));

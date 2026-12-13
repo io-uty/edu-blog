@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, CreditCard, FileText, House, LogIn, LogOut, Plus, Settings2, SquarePen } from "lucide-react";
+import { Check, ChevronsUpDown, CreditCard, FileText, House, LogIn, LogOut, MessagesSquare, Plus, Settings2, SquarePen, Users } from "lucide-react";
 import Logo from "./Logo";
 import type { Route } from "./Studio";
 
@@ -14,12 +14,15 @@ export interface ApiState {
   message?: string;
 }
 
-const ITEMS: { name: Route["name"]; label: string; icon: typeof FileText; cloud?: boolean }[] = [
+// group 이 바뀌는 곳에 묶음 제목을 단다
+const ITEMS: { name: Route["name"]; label: string; icon: typeof FileText; cloud?: boolean; group?: string }[] = [
   { name: "home", label: "홈", icon: House },
   { name: "compose", label: "새 콘텐츠 작성", icon: SquarePen },
   { name: "list", label: "콘텐츠 목록", icon: FileText },
   { name: "settings", label: "블로그 설정", icon: Settings2 },
   { name: "billing", label: "구독·결제", icon: CreditCard, cloud: true },
+  { name: "students", label: "학생 명단", icon: Users, cloud: true, group: "학생 관리" },
+  { name: "consults", label: "학부모 상담", icon: MessagesSquare, cloud: true, group: "학생 관리" },
 ];
 
 export default function Sidebar({
@@ -93,18 +96,20 @@ export default function Sidebar({
         {tenantName && <p className="mt-2 truncate text-xs text-sub" title={tenantName}>{tenantName}</p>}
       </div>
       <nav className="flex-1 space-y-0.5 p-3" aria-label="주 메뉴">
-        {ITEMS.filter((i) => !i.cloud || !!email).map(({ name, label, icon: Icon }) => (
-          <button
-            key={name}
-            className="nav-item"
-            aria-current={here === name ? "page" : undefined}
-            disabled={locked}
-            onClick={() => onNavigate({ name } as Route)}
-          >
-            <Icon size={16} strokeWidth={1.75} />
-            <span className="flex-1">{label}</span>
-            {name === "list" && count > 0 && <span className="text-xs text-sub">{count}</span>}
-          </button>
+        {ITEMS.filter((i) => !i.cloud || !!email).map(({ name, label, icon: Icon, group }, i, all) => (
+          <div key={name}>
+            {group && group !== all[i - 1]?.group && <p className="px-3.5 pb-1 pt-4 text-[14px] font-semibold text-sub">{group}</p>}
+            <button
+              className="nav-item"
+              aria-current={here === name ? "page" : undefined}
+              disabled={locked}
+              onClick={() => onNavigate({ name } as Route)}
+            >
+              <Icon size={16} strokeWidth={1.75} />
+              <span className="flex-1">{label}</span>
+              {name === "list" && count > 0 && <span className="text-xs text-sub">{count}</span>}
+            </button>
+          </div>
         ))}
       </nav>
       <div className="border-t border-line px-4 py-3">
