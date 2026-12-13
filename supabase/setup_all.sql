@@ -2340,6 +2340,12 @@ begin
   end if;
 end $$;
 
+-- ===== 20261213000005_content_plan_dates.sql =====
+-- 월간 발행 계획(PLUS monthly_calendar): 기획안에 발행 예정일을 둔다. 비어 있으면 달력에 안 나온다.
+-- 롤백: drop index content_plans_tenant_planned_idx; alter table public.content_plans drop column planned_date;
+alter table public.content_plans add column if not exists planned_date date;
+create index if not exists content_plans_tenant_planned_idx on public.content_plans (tenant_id, planned_date) where planned_date is not null;
+
 -- ===== 적용 기록 =====
 create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now());
 alter table public._bbolog_migrations enable row level security;
@@ -2385,6 +2391,7 @@ insert into public._bbolog_migrations (name) values
   ('20261213000001_student_feature_keys.sql'),
   ('20261213000002_mail_log.sql'),
   ('20261213000003_content_plans_server_insert.sql'),
-  ('20261213000004_cron_runs.sql')
+  ('20261213000004_cron_runs.sql'),
+  ('20261213000005_content_plan_dates.sql')
 on conflict do nothing;
 commit;

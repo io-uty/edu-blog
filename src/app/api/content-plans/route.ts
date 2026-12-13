@@ -4,7 +4,8 @@ import { generateJson, toUserMessage, withLlmCalls } from "@/lib/llm";
 import { mockAnalysis, mockPlan } from "@/lib/mock";
 import { systemPrompt } from "@/lib/prompts";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
-import { findRecommendation } from "@/lib/recommendData";
+import { findRecommendation, kstToday } from "@/lib/recommendData";
+import { isMonth, withinYear } from "@/lib/season";
 import { getCtx } from "@/lib/requestCtx";
 import { requireFeature } from "@/lib/entitlements";
 import { supabaseAdmin, type TenantSession } from "@/lib/supabase/server";
@@ -13,7 +14,12 @@ import { saveLlmCalls } from "@/lib/usage";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const Body = z.object({ key: z.string().max(200), memo: z.string().trim().max(500).optional() });
+const Body = z.object({
+  key: z.string().max(200),
+  memo: z.string().trim().max(500).optional(),
+  asOf: z.string().max(10).optional(), // 시즌 기획: 이날 기준 추천으로 만든다(PLUS season_planning)
+  plannedDate: z.string().max(10).optional(), // 월간 계획: 발행 예정일(PLUS monthly_calendar)
+});
 
 /** 추천 주제 → DB 근거 → 기획안(LLM 1회). 사용자가 확인·수정한 뒤 승인하면 본문을 만든다. */
 export async function POST(req: Request) {
@@ -25,9 +31,18 @@ export async function POST(req: Request) {
   if (!s) return Response.json({ error: "기획안은 로그인(DB 연결) 상태에서 만들 수 있습니다." }, { status: 400 });
   const gate = await requireFeature(s, "topic_recommend");
   if (gate) return gate;
+  const today = kstToday();
+  const { asOf, plannedDate } = p.data;
+  if ((asOf && !withinYear(asOf, today)) || (plannedDate && !withinYear(plannedDate, today)))
+    return Response.json({ error: "날짜는 오늘부터 1년 안에서 골라 주세요." }, { status: 400 });
+  for (const [on, feature] of [[asOf, "season_planning"], [plannedDate, "monthly_calendar"]] as const) {
+    if (!on) continue;
+    const g = await requireFeature(s, feature);
+    if (g) return g;
+  }
   if (!(await allow(`plan:${s.user.id}`, 20, HOUR))) return tooMany("기획안을 너무 많이 만들었습니다. 잠시 뒤 다시 시도해 주세요.");
 
-  const found = await findRecommendation(s, p.data.key).catch((e) => (console.error("[plan:find]", e), null));
+  const found = await findRecommendation(s, p.data.key, asOf).catch((e) => (console.error("[plan:find]", e), null));
   if (!found) return Response.json({ error: "추천 주제를 다시 찾지 못했습니다. 추천 목록을 새로 불러와 주세요." }, { status: 404 });
   const r = found.item;
   const evidence = await collectEvidence(s.db, r);
@@ -78,6 +93,7 @@ export async function POST(req: Request) {
       content_outline: { out, outOriginal: out, evidence, recKey: r.key, topic: r.title, appContentType: r.appContentType, memo: p.data.memo ?? null },
       evidence_status: r.evidence,
       created_by: s.user.id,
+      planned_date: plannedDate ?? null,
     })
     .select("id")
     .single();
@@ -92,4 +108,31 @@ export async function POST(req: Request) {
   }
   await saveLlmCalls(run.calls, { tenantId: s.tenantId, userId: s.user.id, planId: data.id });
   return Response.json({ id: data.id, out, evidence, status: "draft", recommendation: r });
+}
+
+/** 월간 계획: 그 달에 발행 예정일이 잡힌 기획안(PLUS monthly_calendar) */
+export async function GET(req: Request) {
+  const got = await getCtx({});
+  if (!got.ok) return got.res;
+  const s = got.session as (TenantSession & { tenantId: string }) | null;
+  if (!s) return Response.json({ error: "월간 계획은 로그인(DB 연결) 상태에서 쓸 수 있습니다." }, { status: 400 });
+  const gate = await requireFeature(s, "monthly_calendar");
+  if (gate) return gate;
+  const month = new URL(req.url).searchParams.get("month") ?? "";
+  if (!isMonth(month)) return Response.json({ error: "달을 확인해 주세요." }, { status: 400 });
+  const [y, m] = month.split("-").map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  const { data, error } = await s.db
+    .from("content_plans")
+    .select("id, status, recommended_title, planned_date, evidence_status, project_id, planning_reason")
+    .eq("tenant_id", s.tenantId)
+    .gte("planned_date", `${month}-01`)
+    .lt("planned_date", `${next}-01`)
+    .order("planned_date")
+    .limit(200);
+  if (error) {
+    console.error("[plan:month]", error.message);
+    return Response.json({ error: "월간 계획을 불러오지 못했습니다." }, { status: 500 });
+  }
+  return Response.json({ month, today: kstToday(), plans: data });
 }

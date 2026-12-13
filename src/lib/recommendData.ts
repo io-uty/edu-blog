@@ -19,10 +19,13 @@ export type RecommendFilters = z.infer<typeof RecommendFilters>;
 export const kstToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 
-/** 학원 정보·대상 학교 학사일정·학원 커리큘럼·주제 DB 를 읽어 추천한다(외부 검색·LLM 호출 없음). RLS 가 걸린 사용자 클라이언트로 읽는다. */
-export async function loadRecommendations(s: TenantSession & { tenantId: string }, f: RecommendFilters) {
+/**
+ * 학원 정보·대상 학교 학사일정·학원 커리큘럼·주제 DB 를 읽어 추천한다(외부 검색·LLM 호출 없음). RLS 가 걸린 사용자 클라이언트로 읽는다.
+ * asOf(YYYY-MM-DD)를 주면 그날을 오늘로 보고 계산한다(시즌 기획: 다음 달 주별 추천).
+ */
+export async function loadRecommendations(s: TenantSession & { tenantId: string }, f: RecommendFilters, asOf?: string) {
   const { db, tenantId } = s;
-  const today = kstToday();
+  const today = asOf ?? kstToday();
   const [{ tenant }, topics, targets, curricula, programs] = await Promise.all([
     loadTenant(db, tenantId),
     db
@@ -109,7 +112,7 @@ export async function loadRecommendations(s: TenantSession & { tenantId: string 
 }
 
 /** 추천 카드 키(topicId:schoolId:grade:level)로 같은 추천을 서버에서 다시 계산해 찾는다(클라이언트가 보낸 근거는 믿지 않는다). */
-export async function findRecommendation(s: TenantSession & { tenantId: string }, key: string) {
+export async function findRecommendation(s: TenantSession & { tenantId: string }, key: string, asOf?: string) {
   const [, schoolId, grade, level] = key.split(":");
   const f = RecommendFilters.safeParse({
     level,
@@ -117,7 +120,7 @@ export async function findRecommendation(s: TenantSession & { tenantId: string }
     schoolId: schoolId === "-" ? undefined : schoolId,
   });
   if (!f.success) return null;
-  const r = await loadRecommendations(s, f.data);
+  const r = await loadRecommendations(s, f.data, asOf);
   const item = r.items.find((x) => x.key === key);
   return item ? { item, tenant: r.tenant as TenantProfile, today: r.today } : null;
 }

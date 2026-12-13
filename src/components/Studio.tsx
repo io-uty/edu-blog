@@ -8,7 +8,6 @@ import { idbDel, idbSet } from "@/lib/idb";
 import { targetKey, type ImageCopy, type ImageTarget } from "@/lib/imageCopy";
 import { assetToDataUrl, planImages, type Asset, type SlotTags } from "@/lib/assetMatch";
 import type { Analysis, Draft, Plan } from "@/lib/schemas";
-import type { Recommendation } from "@/lib/recommend";
 import { verticalOf } from "@/lib/prompt/verticals";
 import { AUTO_CLOSING, AUTO_GREETING, DEFAULT_SETTINGS, loadSettings, saveSettings, type ImageLayout, type Settings } from "@/lib/settings";
 import { EMPTY_TENANT, displayName, localTenantRepository, type TenantProfile } from "@/lib/tenant";
@@ -37,6 +36,8 @@ import PublishView from "./PublishView";
 import SettingsView from "./SettingsView";
 import StudentsView from "./StudentsView";
 import ConsultsView from "./ConsultsView";
+import CalendarView from "./CalendarView";
+import type { PickedTopic } from "./PlanReview";
 import Sidebar, { type ApiState } from "./Sidebar";
 import { illustrationKey } from "./useRendered";
 import { getPhoto, listPhotoIds, pickPhoto, shrinkFile } from "@/lib/photos";
@@ -48,7 +49,8 @@ import { audienceOf, classifyContent } from "@/lib/contentKind";
 export type Route =
   | { name: "home" }
   | { name: "billing" }
-  | { name: "compose" }
+  | { name: "compose"; id?: string } // id: 월간 계획에서 연 기획안
+  | { name: "calendar" }
   | { name: "list" }
   | { name: "settings" }
   | { name: "students"; id?: string }
@@ -59,7 +61,8 @@ export type Route =
 
 function parseHash(h: string): Route {
   const [name, id] = h.replace(/^#\/?/, "").split("/");
-  if (name === "list" || name === "settings" || name === "onboarding" || name === "billing" || name === "compose" || name === "consults") return { name };
+  if (name === "list" || name === "settings" || name === "onboarding" || name === "billing" || name === "calendar" || name === "consults") return { name };
+  if (name === "compose") return id ? { name, id } : { name };
   if (name === "students") return id ? { name, id } : { name };
   if (name === "brand") return { name: "settings" };
   if ((name === "edit" || name === "publish") && id) return { name, id };
@@ -100,7 +103,7 @@ export default function Studio() {
 
   const [form, setForm] = useState<Form>({ topic: "", contentType: "", memo: "", regionIndex: null, images: true });
   // 작성 화면에서 고른 추천 주제(다음 단계: 기획안 생성에 근거로 넘긴다)
-  const [picked, setPicked] = useState<Recommendation | null>(null);
+  const [picked, setPicked] = useState<PickedTopic | null>(null);
   const planRef = useRef<string | null>(null); // 승인한 기획안(있으면 DB 근거로 본문 1회 생성)
   const [busy, setBusy] = useState(false);
   const [stages, setStages] = useState<StageState>(IDLE);
@@ -130,6 +133,26 @@ export default function Studio() {
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
+
+  // 월간 계획에서 기획안을 열면(#/compose/<기획안 id>) 그 기획안을 작성 화면의 '고른 주제'로 둔다
+  const planToOpen = route.name === "compose" ? route.id : undefined;
+  useEffect(() => {
+    if (!planToOpen) return;
+    let off = false;
+    fetch(`/api/content-plans/${planToOpen}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (off || !j) return;
+        const o = (j.content_outline ?? {}) as { recKey?: string; appContentType?: string; topic?: string };
+        const title = j.recommended_title || o.topic || "기획안";
+        setPicked({ key: o.recKey ?? j.id, title, appContentType: o.appContentType ?? "", planId: j.id });
+        planRef.current = null;
+        setForm((f) => ({ ...f, topic: String(title).slice(0, 200), contentType: o.appContentType || f.contentType }));
+      });
+    return () => {
+      off = true;
+    };
+  }, [planToOpen]);
 
   // ---------- 저장소 ----------
   // cloud: 로그인 + Supabase(서버 DB, 학원별 분리) / null: Supabase 미설정 로컬 모드(브라우저 저장)
@@ -946,6 +969,8 @@ export default function Studio() {
     );
   } else if (route.name === "students") {
     view = <StudentsView key={route.id ?? ""} id={route.id} enabled={!!cloud?.tenantId} notify={notify} />;
+  } else if (route.name === "calendar") {
+    view = <CalendarView enabled={!!cloud?.tenantId} notify={notify} go={go} />;
   } else if (route.name === "consults") {
     view = <ConsultsView enabled={!!cloud?.tenantId} notify={notify} />;
   } else if (!doc || !derived) {

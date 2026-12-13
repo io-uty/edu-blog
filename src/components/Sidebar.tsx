@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, CreditCard, FileText, House, LogIn, LogOut, MessagesSquare, Plus, Settings2, SquarePen, Users } from "lucide-react";
+import { CalendarDays, Check, ChevronsUpDown, CreditCard, FileText, House, LogIn, LogOut, MessagesSquare, Plus, Settings2, SquarePen, Users } from "lucide-react";
 import Logo from "./Logo";
 import type { Route } from "./Studio";
 
@@ -19,6 +19,7 @@ const ITEMS: { name: Route["name"]; label: string; icon: typeof FileText; cloud?
   { name: "home", label: "홈", icon: House },
   { name: "compose", label: "새 콘텐츠 작성", icon: SquarePen },
   { name: "list", label: "콘텐츠 목록", icon: FileText },
+  { name: "calendar", label: "월간 계획", icon: CalendarDays, cloud: true },
   { name: "settings", label: "블로그 설정", icon: Settings2 },
   { name: "billing", label: "구독·결제", icon: CreditCard, cloud: true },
   { name: "students", label: "학생 명단", icon: Users, cloud: true, group: "학생 관리" },

@@ -1,9 +1,12 @@
 "use client";
 
 // 추천 주제 → 기획안(확인·수정) → 승인하면 본문 생성. 공식 근거와 일반 조언, 학원 입력 정보를 나눠 보여 준다.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import type { Recommendation } from "@/lib/recommend";
+
+/** 작성 화면에서 고른 주제: 추천 카드, 또는 월간 계획에서 연 기존 기획안(planId) */
+export type PickedTopic = Pick<Recommendation, "key" | "title" | "appContentType"> & { planId?: string };
 
 type Out = {
   analysis: { core_topic: string; target_reader: string; reader_problem: string; search_intent: string; main_keyword: string; sub_keywords: string[]; core_message: string; academy_angle?: string };
@@ -30,7 +33,7 @@ export default function PlanReview({
   notify,
   onApproved,
 }: {
-  rec: Recommendation;
+  rec: PickedTopic;
   memo: string;
   busy: boolean;
   notify: (m: string) => void;
@@ -38,7 +41,27 @@ export default function PlanReview({
 }) {
   const [plan, setPlan] = useState<PlanState | null>(null);
   const [loading, setLoading] = useState(false);
-  useEffect(() => setPlan(null), [rec.key]);
+  const say = useRef(notify);
+  say.current = notify;
+  useEffect(() => {
+    setPlan(null);
+    if (!rec.planId) return;
+    // 월간 계획에서 연 기획안: 이미 만든 기획안을 불러와 확인·승인만 한다(LLM 다시 부르지 않음)
+    let off = false;
+    setLoading(true);
+    fetch(`/api/content-plans/${rec.planId}`)
+      .then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "기획안을 불러오지 못했습니다.");
+        if (j.status === "used") throw new Error("이미 글을 만든 기획안입니다. 콘텐츠 목록에서 열어 주세요.");
+        if (!off) setPlan({ id: j.id, out: j.content_outline.out, evidence: j.content_outline.evidence });
+      })
+      .catch((e) => say.current(e instanceof Error ? e.message : "기획안을 불러오지 못했습니다."))
+      .finally(() => !off && setLoading(false));
+    return () => {
+      off = true;
+    };
+  }, [rec.key, rec.planId]);
 
   const create = async () => {
     setLoading(true);

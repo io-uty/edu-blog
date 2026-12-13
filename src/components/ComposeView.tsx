@@ -5,7 +5,7 @@ import type { Brand } from "@/lib/settings";
 import { formatTime, type DocRecord } from "@/lib/store";
 import { PixelMark } from "./Logo";
 import RecommendPanel from "./RecommendPanel";
-import PlanReview from "./PlanReview";
+import PlanReview, { type PickedTopic } from "./PlanReview";
 import type { Recommendation } from "@/lib/recommend";
 
 export type StageStatus = "idle" | "running" | "done" | "error";
@@ -66,7 +66,7 @@ export default function ComposeView({
   onOpen: (id: string) => void;
   notify: (m: string) => void;
   // 로그인(DB) 상태에서만: 학원 상황에 맞춘 추천 주제
-  recommend?: { picked: Recommendation | null; onPick: (r: Recommendation) => void; onApproved: (planId: string, title: string) => void };
+  recommend?: { picked: PickedTopic | null; onPick: (r: Recommendation) => void; onApproved: (planId: string, title: string) => void };
 }) {
   const showProgress = busy || !!error;
   // 다음 할 일: 아직 발행하지 않은 가장 최근 글
