@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { deliverTuitionNotice } from "@/lib/sms";
+import { requireFeature } from "@/lib/entitlements";
+import { deliverTuitionNotice, SMS_READY } from "@/lib/sms";
 import { formatPhone } from "@/lib/students";
 import { tenantCtx } from "@/lib/tenantRoute";
 import { DEFAULT_TEMPLATE, kstToday, noticeBlock, noticeBody, smsBytes, smsType } from "@/lib/tuitionNotice";
@@ -14,6 +15,11 @@ export async function POST(req: Request) {
   if ("res" in c) return c.res;
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "보낼 학생을 골라 주세요. (한 번에 100명까지)" }, { status: 400 });
+  if (!p.data.preview) {
+    const gate = await requireFeature(c.s, "student_crm");
+    if (gate) return gate;
+    if (!SMS_READY) return Response.json({ error: "문자 발송 준비 중입니다. 준비가 끝나면 이 화면에서 바로 보낼 수 있어요." }, { status: 503 });
+  }
   const { db, tenantId, user } = c.s;
   const { period } = kstToday();
   const ids = p.data.student_ids;

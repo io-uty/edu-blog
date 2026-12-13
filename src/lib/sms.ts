@@ -9,6 +9,8 @@ const API_KEY = (process.env.SMS_API_KEY ?? "").trim();
 const API_SECRET = (process.env.SMS_API_SECRET ?? "").trim();
 const SENDER = (process.env.SMS_SENDER ?? "").replace(/\D/g, "");
 export const IS_MOCK = !API_KEY || !API_SECRET || !SENDER;
+/** 운영에서 키가 없으면 보낸 것처럼 기록하지 않고 발송을 막는다(MOCK 은 개발용) */
+export const SMS_READY = !IS_MOCK || process.env.NODE_ENV !== "production";
 
 const mask = (p: string) => `${p.slice(0, 3)}****${p.slice(-4)}`;
 
@@ -16,6 +18,7 @@ const mask = (p: string) => `${p.slice(0, 3)}****${p.slice(-4)}`;
 export async function sendSms(to: string, text: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (smsBytes(text) > LMS_MAX_BYTES) return { ok: false, error: "문자가 너무 깁니다. 문구를 줄여 주세요." };
   const type = smsType(text);
+  if (!SMS_READY) return { ok: false, error: "문자 발송 준비 중입니다." };
   if (IS_MOCK) {
     console.log(`[sms:mock] ${type} → ${mask(to)}\n${text}`);
     return { ok: true, id: `mock_${randomUUID()}` };

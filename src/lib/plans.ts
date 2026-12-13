@@ -15,6 +15,8 @@ export const FEATURES = {
   ai_suggestions: "AI 기반 개선 제안",
   extra_images: "추가 이미지 생성",
   premium_templates: "고급 템플릿",
+  student_crm: "학생 명단·학원비 안내 문자",
+  consult_notes: "학부모 상담 기록 정리",
 } as const;
 export type Feature = keyof typeof FEATURES;
 export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];

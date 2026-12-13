@@ -1,3 +1,4 @@
+import { requireFeature } from "@/lib/entitlements";
 import { CONSULT_NOT_FOUND, consultCtx, ownConsult, roster, summarizeConsult } from "@/lib/consultRun";
 import { toUserMessage, withLlmCalls } from "@/lib/llm";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
@@ -15,6 +16,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   if (!consult) return CONSULT_NOT_FOUND();
   const text = consult.transcript ?? consult.raw_memo;
   if (!text) return Response.json({ error: "정리할 내용이 없습니다. 녹음을 먼저 글자로 바꿔 주세요." }, { status: 409 });
+  const gate = await requireFeature(s, "consult_notes");
+  if (gate) return gate;
   if (!(await allow(`consult-sum:${s.user.id}`, 40, HOUR))) return tooMany("정리 요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.");
 
   const run = await withLlmCalls(async () => summarizeConsult(text, await roster(s), consult.consulted_at));

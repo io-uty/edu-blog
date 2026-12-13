@@ -168,3 +168,21 @@ describe("발송(중복 차단)", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("문자 크론 대상 학원", () => {
+  it("구독이 살아 있고 학생 관리 기능이 있는 학원만 고른다", async () => {
+    const { crmTenants } = await import("@/lib/tuitionNotice");
+    const ent: Record<string, { hasAccess: boolean; features: string[] } | Error> = {
+      ok: { hasAccess: true, features: ["ai_blog", "student_crm"] },
+      expired: { hasAccess: false, features: ["student_crm"] },
+      off: { hasAccess: true, features: ["ai_blog"] },
+      broken: new Error("db"),
+    };
+    const got = await crmTenants(Object.keys(ent), async (id) => {
+      const e = ent[id];
+      if (e instanceof Error) throw e;
+      return e;
+    });
+    expect([...got]).toEqual(["ok"]);
+  });
+});

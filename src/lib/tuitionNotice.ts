@@ -67,3 +67,15 @@ export function noticeBody(tpl: string, bankText: string | null, academy: string
     계좌: bankText ?? "",
   });
 }
+
+/** 문자 크론 대상 학원: 구독이 살아 있고 요금제에 학생 관리(student_crm)가 있는 곳만. 권한을 확인하지 못한 학원은 보내지 않는다. */
+export async function crmTenants(ids: string[], ent: (id: string) => Promise<{ hasAccess: boolean; features: string[] }>): Promise<Set<string>> {
+  const ok = new Set<string>();
+  await Promise.all(
+    ids.map(async (id) => {
+      const e = await ent(id).catch(() => null);
+      if (e?.hasAccess && e.features.includes("student_crm")) ok.add(id);
+    }),
+  );
+  return ok;
+}

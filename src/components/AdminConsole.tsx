@@ -187,10 +187,10 @@ function Users({ notify }: { notify: (m: string) => void }) {
 
 /* ---------- 요금제 ---------- */
 function PlanEditor({ plan, features, onSaved, notify }: { plan: any; features: Feature[]; onSaved: () => void; notify: (m: string) => void }) {
-  const [v, setV] = useState({ name: plan.name, price: plan.price, content_limit: plan.content_limit, image_limit: plan.image_limit, entitlements: plan.entitlements as Feature[], active: plan.active });
+  const [v, setV] = useState({ name: plan.name, price: plan.price, content_limit: plan.content_limit, image_limit: plan.image_limit, sms_limit: plan.sms_limit, entitlements: plan.entitlements as Feature[], active: plan.active });
   const [busy, setBusy] = useState(false);
   const num = (x: string) => (x.trim() === "" ? null : Math.max(0, Math.floor(Number(x))));
-  const limit = (k: "content_limit" | "image_limit", label: string) => (
+  const limit = (k: "content_limit" | "image_limit" | "sms_limit", label: string) => (
     <label className="flex flex-col gap-1">
       <span className="text-sub">{label}</span>
       <span className="flex items-center gap-2">
@@ -206,6 +206,7 @@ function PlanEditor({ plan, features, onSaved, notify }: { plan: any; features: 
         <label className="flex flex-col gap-1"><span className="text-sub">월 가격(원, 부가세 포함 여부는 약관에 명시)</span><input type="number" min={0} className={input} placeholder="미정" value={v.price ?? ""} onChange={(e) => setV({ ...v, price: num(e.target.value) })} /></label>
         {limit("content_limit", "월 글 생성 한도")}
         {limit("image_limit", "월 AI 이미지 한도")}
+        {limit("sms_limit", "월 학원비 안내 문자 한도(건, 0 = 보내지 않음)")}
       </div>
       <p className="mt-4 text-[14px] text-sub">포함 기능</p>
       <div className="mt-1 grid gap-1 text-[14px] sm:grid-cols-2">

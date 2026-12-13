@@ -1,3 +1,4 @@
+import { requireFeature } from "@/lib/entitlements";
 import { CONSULT_NOT_FOUND, consultCtx, ownConsult, CONSULT_BUCKET, roster, STT_READY, transcribe } from "@/lib/consultRun";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -15,6 +16,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   if (!consult) return CONSULT_NOT_FOUND();
   if (consult.transcript) return Response.json({ transcript: consult.transcript });
   if (!consult.audio_path) return Response.json({ error: "녹음 파일이 없습니다. 보관 기간이 지나 지워졌을 수 있습니다." }, { status: 409 });
+  const gate = await requireFeature(s, "consult_notes");
+  if (gate) return gate;
   if (!STT_READY) return Response.json({ error: "음성 인식이 설정되지 않았습니다. 「메모로 입력」을 이용해 주세요." }, { status: 501 });
   if (!(await allow(`consult-stt:${s.user.id}`, 20, HOUR))) return tooMany("음성 변환 요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.");
 

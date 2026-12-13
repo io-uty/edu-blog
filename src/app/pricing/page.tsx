@@ -10,13 +10,12 @@ import { SUPABASE_ENABLED, supabaseAdmin } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "요금제 - 뚝딱", description: "학원 블로그 마케팅을 대신 준비해 주는 뚝딱 요금제" };
 
-const BASIC_KEYS = ["ai_blog", "brand_curriculum", "templates", "editor", "auto_publish", "publish_history"];
-
 export default async function PricingPage() {
   const s = await getSettings();
   const plans = SUPABASE_ENABLED
-    ? ((await supabaseAdmin().from("plans").select("id, name, price, content_limit, image_limit, entitlements, active").eq("kind", "subscription").order("sort")).data ?? [])
+    ? ((await supabaseAdmin().from("plans").select("id, name, price, content_limit, image_limit, sms_limit, entitlements, active").eq("kind", "subscription").order("sort")).data ?? [])
     : [];
+  const basicKeys: string[] = plans.find((p) => p.id === "basic")?.entitlements ?? [];
   const lim = (n: number | null) => (n === null ? "무제한" : n.toLocaleString());
   return (
     <div className="min-h-dvh bg-bg2 px-4 py-10">
@@ -37,11 +36,11 @@ export default async function PricingPage() {
               </p>
               {p.price != null && (
                 <p className="text-[13px] text-sub">
-                  매월 글 {lim(p.content_limit)}편 · AI 이미지 {lim(p.image_limit)}장
+                  매월 글 {lim(p.content_limit)}편 · AI 이미지 {lim(p.image_limit)}장 · 안내 문자 {lim(p.sms_limit)}건
                 </p>
               )}
               <ul className="mt-4 flex-1 space-y-2 text-[15px]">
-                {(p.id === "plus" ? ["BASIC의 모든 기능", ...(p.entitlements as string[]).filter((f) => !BASIC_KEYS.includes(f)).map((f) => FEATURES[f as Feature])] : (p.entitlements as string[]).map((f) => FEATURES[f as Feature])).map((t) => (
+                {(p.id === "plus" ? ["BASIC의 모든 기능", ...(p.entitlements as string[]).filter((f) => !basicKeys.includes(f)).map((f) => FEATURES[f as Feature])] : (p.entitlements as string[]).map((f) => FEATURES[f as Feature])).map((t) => (
                   <li key={t} className="flex items-start gap-2">
                     <Check size={16} className="mt-1 shrink-0 text-ok" /> {t}
                   </li>
