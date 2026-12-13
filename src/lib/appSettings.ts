@@ -65,3 +65,21 @@ export function publicSettings(s: AppSettings) {
     legal: s.legal,
   };
 }
+
+/** 실제 판매(결제) 전에 꼭 채워야 하는 표기·약관: 전자상거래법 사업자 정보 표시와 동의받을 약관 본문. 빠진 항목 이름을 돌려준다 */
+export function missingForSale(s: Pick<AppSettings, "business" | "support" | "legal">): string[] {
+  const b = s.business;
+  const need: [string, string][] = [
+    [b.company, "상호"],
+    [b.ceo, "대표자"],
+    [b.reg_no, "사업자등록번호"],
+    [b.mail_order_no, "통신판매업 신고번호"],
+    [b.address, "주소"],
+    [b.privacy_officer, "개인정보 보호책임자"],
+    [s.support.email || s.support.phone, "고객센터 연락처"],
+    [s.legal.terms, "이용약관"],
+    [s.legal.billing, "구독·결제 약관"],
+    [s.legal.refund, "환불 기준"],
+  ];
+  return need.filter(([v]) => !v?.trim()).map(([, name]) => name);
+}

@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
+import LegalFooter from "@/components/LegalFooter";
 import Logo from "@/components/Logo";
+import { getSettings } from "@/lib/appSettings";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침 - 뚝딱",
   description: "뚝딱 웹 서비스와 크롬 확장 프로그램의 개인정보 처리 방침",
 };
+export const dynamic = "force-dynamic"; // 보호책임자·문의처는 관리자 설정값
 
 // 크롬 웹스토어 '개인정보처리방침 URL'에 넣는 공개 페이지(로그인 없이 열림).
-// 내용을 바꾸면 SINCE 날짜도 같이 고친다.
-const SINCE = "2026년 12월 11일";
-const CONTACT = "hyparkjy777@gmail.com";
+// 내용을 바꾸면 SINCE 날짜도 같이 고치고, 바뀌기 전 본문은 /privacy/<이전 시행일>/page.tsx 로 남긴다.
+const SINCE = "2026년 12월 18일";
+const CONTACT = "hyparkjy777@gmail.com"; // 관리자 > 서비스 설정 > 고객센터 이메일이 비어 있을 때만
 
 const S = ({ t, children }: { t: string; children: React.ReactNode }) => (
   <section className="mt-9">
@@ -18,7 +21,8 @@ const S = ({ t, children }: { t: string; children: React.ReactNode }) => (
   </section>
 );
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const s = await getSettings();
   return (
     <div className="min-h-dvh bg-bg2 px-4 py-8">
       <main className="mx-auto w-full max-w-[720px] rounded-3xl border border-line bg-white p-6 shadow-sm sm:p-10">
@@ -80,6 +84,9 @@ export default function PrivacyPage() {
               <b>작성 내용</b>: 사용자가 입력한 글 소재와 올린 사진, 생성된 글과 이미지
             </li>
             <li>
+              <b>시험·수업 자료</b>: 학원이 올린 시험지·교재 파일과 이를 분석한 내용(단원·문항 유형 등). 학원에 맞는 글 주제를 고르는 데만 씁니다.
+            </li>
+            <li>
               <b>이용·결제 기록</b>: 글·이미지 사용 개수, 이용권, 결제·입금 주문 내역(입금자명 포함)
             </li>
             <li>
@@ -119,7 +126,7 @@ export default function PrivacyPage() {
               <b>Vercel</b>: 웹사이트 운영
             </li>
             <li>
-              <b>Anthropic</b>: 글 생성과 상담 기록 정리. 사용자가 입력한 소재·학원 정보·사진 설명, 상담을 받아쓴 글·메모와 학생 이름·학년이 요청에 포함됩니다.
+              <b>Anthropic</b>: 글 생성, 시험·수업 자료 분석, 상담 기록 정리. 사용자가 입력한 소재·학원 정보·사진 설명, 올린 시험·수업 자료, 상담을 받아쓴 글·메모와 학생 이름·학년이 요청에 포함됩니다.
             </li>
             <li>
               <b>OpenAI</b>: 이미지 생성과 상담 녹음 받아쓰기(사용하는 경우). 이미지 문구와 학원 정보, 상담 음성 파일과 학생 이름이 요청에 포함됩니다.
@@ -171,13 +178,18 @@ export default function PrivacyPage() {
         </S>
 
         <S t="8. 문의처">
-          <p>개인정보 관련 문의: {CONTACT}</p>
+          <p>개인정보 보호책임자: {s.business.privacy_officer || "준비 중"}</p>
+          <p>개인정보 관련 문의: {s.support.email || CONTACT}</p>
         </S>
 
         <S t="9. 방침이 바뀔 때">
           <p>내용이 바뀌면 이 페이지에 시행일과 함께 알립니다.</p>
+          <p>
+            이전 방침: <a className="underline" href="/privacy/2026-11-30">2026년 11월 30일 시행본</a>
+          </p>
         </S>
       </main>
+      <LegalFooter s={s} />
     </div>
   );
 }

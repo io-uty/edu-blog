@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getSettings } from "@/lib/appSettings";
+import { getSettings, missingForSale } from "@/lib/appSettings";
 import { billingConfig, chargeSubscription, customerKeyFor, encrypt, issueBillingKey } from "@/lib/billing";
 import { getEntitlement } from "@/lib/entitlements";
 import { allow, HOUR, tooMany } from "@/lib/rateLimit";
@@ -54,7 +54,7 @@ export async function GET() {
       failure: p.failure_message,
       receiptUrl: (p.raw as { receiptUrl?: string } | null)?.receiptUrl ?? null,
     })),
-    payment: { available: !!cfg, test: cfg?.mode === "test" },
+    payment: { available: !!cfg && (cfg.mode !== "live" || missingForSale(settings).length === 0), test: cfg?.mode === "test" },
     canManage: s.role === "owner",
   });
 }
@@ -118,6 +118,14 @@ type S = TenantSession & { tenantId: string };
 async function intent(s: S, b: { kind: "trial" | "subscribe" | "change_card"; planId?: string; agree: { terms: boolean; recurring: boolean } }, req: Request) {
   const cfg = billingConfig();
   if (!cfg) return bad("결제 준비 중입니다. 잠시 뒤 다시 시도해 주세요.", 503, "PAYMENT_UNAVAILABLE");
+  if (cfg.mode === "live" && b.kind !== "change_card") {
+    // 실결제는 사업자 정보·약관이 게시된 뒤에만 받는다(테스트 결제는 막지 않음)
+    const missing = missingForSale(await getSettings());
+    if (missing.length) {
+      console.error("[billing] 판매 전 필수 설정이 비어 있음:", missing.join(", "));
+      return bad("결제 준비 중입니다. 잠시 뒤 다시 시도해 주세요.", 503, "PAYMENT_UNAVAILABLE");
+    }
+  }
   let plan: Plan | null = null;
   if (b.kind !== "change_card") {
     plan = await sellablePlan(b.planId ?? "");

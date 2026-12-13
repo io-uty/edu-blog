@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { getSettings, missingForSale } from "@/lib/appSettings";
 import { ORDER_HOURS, bankConfig } from "@/lib/bank";
 import { paymentConfig } from "@/lib/payments";
 import { getSession, supabaseAdmin, UNAUTHORIZED } from "@/lib/supabase/server";
@@ -20,6 +21,12 @@ export async function POST(req: Request) {
   if (s.role === "editor") return Response.json({ error: "생성권은 학원 관리자만 구매할 수 있습니다." }, { status: 403 });
   const method = activeMethod();
   if (!method) return Response.json({ code: "PAYMENT_UNAVAILABLE", error: "결제 준비 중입니다. 잠시 뒤 다시 시도해 주세요." }, { status: 503 });
+  const missing = missingForSale(await getSettings());
+  if (missing.length) {
+    // 실제 돈을 받는 주문은 사업자 정보·약관이 게시된 뒤에만 연다
+    console.error("[checkout] 판매 전 필수 설정이 비어 있음:", missing.join(", "));
+    return Response.json({ code: "PAYMENT_UNAVAILABLE", error: "결제 준비 중입니다. 잠시 뒤 다시 시도해 주세요." }, { status: 503 });
+  }
   const p = z.object({ planId: z.string().max(40) }).safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "요금제를 확인해 주세요." }, { status: 400 });
 
