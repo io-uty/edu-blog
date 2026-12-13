@@ -455,11 +455,12 @@ function linesOf(list: CardTemplate[]) {
   return [...m.entries()];
 }
 
-/** 라인 이름: 덱 이름(untitled-1 등) 대신 표지의 원래 제목 */
+/** 라인 이름: 관리자가 표지 슬라이드에 붙인 이름, 없으면 표지의 원래 제목(덱 이름 untitled-1 등 대신) */
 export function lineName(deck: string | null | undefined, list: CardTemplate[] | null) {
   if (!deck) return "";
   if (deck === "none") return "기본 디자인";
   const cover = list?.filter((t) => t.deck === deck).sort((a, b) => a.slide_no - b.slide_no)[0];
+  if (cover?.name?.trim()) return cover.name.trim();
   // 레이어 순서가 아니라 읽는 순서(위→아래, 왼→오른)로 이어야 "독도 는 왜 …"처럼 뒤섞이지 않는다
   const title = cover?.layers
     .flatMap((l) => (l.type === "text" && l.role === "title" && l.raw ? [l] : []))

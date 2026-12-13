@@ -97,40 +97,68 @@ type Common = {
 };
 
 function Targets({ data, levels, busy, schoolName, run, remove }: Common & { schoolName: (id: string) => string }) {
-  const [schoolId, setSchoolId] = useState("");
+  // 학교 여러 개를 골라 한 번에 추가한다(같은 학년으로). 학년은 고른 학교가 모두 같은 학교급일 때만 고를 수 있다.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [grade, setGrade] = useState("");
-  const school = data.schools.find((s) => s.id === schoolId);
+  const chosen = data.schools.filter((s) => picked.has(s.id));
+  const types = [...new Set(chosen.map((s) => s.school_type))];
+  const oneType = types.length === 1 ? types[0] : null;
+  const toggle = (id: string, on: boolean) => {
+    setPicked((c) => {
+      const n = new Set(c);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+    setGrade("");
+  };
   const add = async () => {
-    if (!school) return;
-    const ok = await run(() => send("POST", { kind: "target", data: { school_id: school.id, target_grade: grade ? Number(grade) : null } }), "대상 학교를 추가했습니다");
-    if (ok) setGrade("");
+    const g = oneType && grade ? Number(grade) : null;
+    // 이미 같은 학년으로 등록된 학교는 건너뛴다
+    const todo = chosen.filter((s) => !data.targets.some((t) => t.school_id === s.id && (t.target_grade ?? null) === g));
+    if (!todo.length) return;
+    const ok = await run(async () => {
+      for (const s of todo) await send("POST", { kind: "target", data: { school_id: s.id, target_grade: g } });
+    }, `대상 학교 ${todo.length}곳을 추가했습니다`);
+    if (ok) {
+      setPicked(new Set());
+      setGrade("");
+    }
   };
   return (
     <div>
       <p className="label">대상 학교</p>
-      <p className="mb-2 text-xs text-sub">학원 학생들이 주로 다니는 학교입니다. 이 학교의 시험 일정(NEIS)으로 글 주제를 추천합니다. 성동구 학교만 고를 수 있습니다.</p>
-      <div className="flex flex-wrap gap-2">
-        <select className="field max-w-[260px]" aria-label="학교" value={schoolId} onChange={(e) => (setSchoolId(e.target.value), setGrade(""))}>
-          <option value="">학교 선택</option>
-          {levels.map((lv) => (
-            <optgroup key={lv} label={LEVEL_LABEL[lv]}>
-              {data.schools
-                .filter((s) => s.school_type === lv)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.region_dong ? ` (${s.region_dong})` : ""}
-                  </option>
+      <p className="mb-2 text-xs text-sub">학원 학생들이 주로 다니는 학교입니다. 여러 곳을 한 번에 고를 수 있어요. 이 학교의 시험 일정(NEIS)으로 글 주제를 추천합니다. 성동구 학교만 고를 수 있습니다.</p>
+      <div className="max-h-[260px] overflow-y-auto rounded-xl bg-white px-3 py-2 ring-1 ring-line">
+        {levels.map((lv) => {
+          const list = data.schools.filter((s) => s.school_type === lv);
+          if (!list.length) return null;
+          return (
+            <fieldset key={lv} className="py-1">
+              <legend className="text-xs font-semibold text-sub">{LEVEL_LABEL[lv]}</legend>
+              <div className="mt-1 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                {list.map((s) => (
+                  <label key={s.id} className="flex min-h-[36px] items-center gap-2 text-[15px]">
+                    <input type="checkbox" className="h-4 w-4" checked={picked.has(s.id)} disabled={busy} onChange={(e) => toggle(s.id, e.target.checked)} />
+                    <span>
+                      {s.name}
+                      {s.region_dong ? <span className="text-sub"> ({s.region_dong})</span> : null}
+                    </span>
+                  </label>
                 ))}
-            </optgroup>
-          ))}
-        </select>
-        <select className="field w-[120px]" aria-label="대상 학년" value={grade} disabled={!school} onChange={(e) => setGrade(e.target.value)}>
+              </div>
+            </fieldset>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-[14px] text-sub">{chosen.length ? `${chosen.length}곳 선택` : "학교를 골라 주세요"}</span>
+        <select className="field w-[120px]" aria-label="대상 학년" value={grade} disabled={!oneType} onChange={(e) => setGrade(e.target.value)} title={types.length > 1 ? "학교급이 다른 학교를 함께 고르면 전 학년으로 추가돼요" : undefined}>
           <option value="">전 학년</option>
-          {school && GRADES[school.school_type].map((g) => <option key={g} value={g}>{`${g}학년`}</option>)}
+          {oneType && GRADES[oneType].map((g) => <option key={g} value={g}>{`${g}학년`}</option>)}
         </select>
-        <button className="btn btn-sm h-10" disabled={!school || busy} onClick={add}>
-          추가
+        <button className="btn btn-sm h-10" disabled={!chosen.length || busy} onClick={add}>
+          {chosen.length > 1 ? `${chosen.length}곳 추가` : "추가"}
         </button>
       </div>
       {data.targets.length > 0 && (

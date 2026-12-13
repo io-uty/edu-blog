@@ -11,7 +11,7 @@ export type LayerLock = { move?: boolean; remove?: boolean; style?: boolean };
 export type TplLayer =
   | { z: number; type: "image"; url: string; box: Box; lock?: LayerLock }
   | { z: number; type: "text"; box: Box; lock?: LayerLock; px: number; color: string; bold: boolean; align: "left" | "center"; role: "title" | "eyebrow" | "sub" | "body"; idx: number; font?: string; raw?: string }; // font: 원본 글꼴 이름, raw: 원본 예시 문구(라인 고르기에만 씀)
-export interface CardTemplate { id: string; deck: string; slide_no: number; layers: TplLayer[]; text_count: number; preview_url: string | null }
+export interface CardTemplate { id: string; deck: string; slide_no: number; layers: TplLayer[]; text_count: number; preview_url: string | null; name?: string | null }
 
 /** 사용자가 결과 카드에서 직접 고친 내용. 템플릿 원본 레이어는 건드리지 않고 그릴 때만 덮어쓴다. */
 export interface LayerEdit {
