@@ -103,7 +103,7 @@ export default function HomeView({ docs, usage, cloud, tenantName, go }: { docs:
               )}
             </div>
             {docs.length === 0 ? (
-              <p className="py-8 text-[15px] text-sub">아직 쓴 글이 없어요. 주제만 정하면 학원 정보를 넣어 초안과 이미지까지 만들어 드려요.</p>
+              <p className="py-8 text-[15px] text-sub">아직 쓴 글이 없어요.</p>
             ) : (
               <ul>
                 {docs.slice(0, 7).map((d) => {

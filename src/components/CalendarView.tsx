@@ -84,7 +84,7 @@ export default function CalendarView({ enabled, notify, go, batch }: { enabled: 
       const j = await call(`/api/content/season?month=${month}`);
       setIdeas(j.items);
       setChosen(new Set(j.items.map((x: Suggestion) => x.key)));
-      if (!j.items.length) notify("이 달에 제안할 주제가 없어요. 블로그 설정에서 대상 학교·커리큘럼을 등록하면 더 정확해져요.");
+      if (!j.items.length) notify("제안할 주제가 없어요. 대상 학교·커리큘럼을 등록해 보세요.");
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -108,7 +108,7 @@ export default function CalendarView({ enabled, notify, go, batch }: { enabled: 
     }
     setBusy(null);
     if (done) {
-      notify(`기획안 ${done}개를 달력에 놓았어요. 눌러서 확인·승인하면 글을 만들 수 있어요.`);
+      notify(`기획안 ${done}개를 달력에 놓았어요.`);
       setIdeas(null);
       load();
     }
@@ -218,7 +218,7 @@ export default function CalendarView({ enabled, notify, go, batch }: { enabled: 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-[200px] flex-1">
                   <h2 className="text-[17px] font-bold">{label(month)} 시즌 기획</h2>
-                  <p className="text-[14px] text-sub">대상 학교 학사 일정·교육과정·학원 정보를 보고 주마다 주제 하나씩 제안해요. 고른 것만 기획안으로 만들어요.</p>
+                  <p className="text-[14px] text-sub">주마다 주제를 하나씩 제안해요.</p>
                 </div>
                 {month >= today.slice(0, 7) && (
                   <button type="button" className="btn btn-primary" disabled={!!busy} onClick={suggest}>
@@ -243,7 +243,7 @@ export default function CalendarView({ enabled, notify, go, batch }: { enabled: 
                       {busy?.startsWith("place") ? <><Loader2 size={16} className="animate-spin" /> 기획안 만드는 중 {busy.slice(6)}</> : `고른 ${chosen.size}개 기획안 만들어 달력에 놓기`}
                     </button>
                   </div>
-                  <p className="text-right text-[13px] text-sub">기획안 1개를 만들 때마다 AI 가 한 번 쓰입니다(글 생성 한도는 글을 만들 때 차감).</p>
+                  <p className="text-right text-[13px] text-sub">글 생성 한도는 글을 만들 때만 차감돼요.</p>
                 </div>
               )}
             </section>
@@ -301,7 +301,7 @@ export default function CalendarView({ enabled, notify, go, batch }: { enabled: 
                 ))
               )}
             </div>
-            {plans.length === 0 && <p className="hidden text-center text-[15px] text-sub md:block">이 달에 잡힌 기획안이 없어요. 위에서 주제 제안을 받아 보세요.</p>}
+            {plans.length === 0 && <p className="hidden text-center text-[15px] text-sub md:block">이 달 기획안이 없어요.</p>}
           </div>
         )}
       </div>

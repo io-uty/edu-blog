@@ -45,9 +45,7 @@ export function StepBar({ current, next }: { current: 0 | 1 | 2; next?: ReactNod
         </li>
       ))}
     </ol>
-      {next && <p className="text-[14px] text-ink md:ml-auto">
-        <b className="text-brand-dark">다음:</b> {next}
-      </p>}
+      {next && <p className="text-[14px] text-ink md:ml-auto">{next}</p>}
     </div>
   );
 }

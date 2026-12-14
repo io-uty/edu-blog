@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight, Dot } from "lucide-react";
-import { HUMAN_REVIEW_NOTICE, buildChecks } from "@/lib/checks";
+import { buildChecks } from "@/lib/checks";
 import { findBlock } from "@/lib/locate";
 import { formatTime, type DocRecord, type Quality } from "@/lib/store";
 
@@ -18,7 +18,6 @@ export default function ReviewPanel({
   return (
     <div className="text-[14px]">
       <section className="border-b border-line px-5 py-4">
-        <p className="label">검토 항목</p>
         <ul>
           {rows.map((r) => {
             const head = (
@@ -58,7 +57,6 @@ export default function ReviewPanel({
             );
           })}
         </ul>
-        <p className="mt-2 text-xs text-sub">{HUMAN_REVIEW_NOTICE}</p>
       </section>
 
       <section className="border-b border-line px-5 py-4">

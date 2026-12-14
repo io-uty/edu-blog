@@ -53,7 +53,7 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
   if (error && upsell)
     return (
       <p className="rounded-xl border border-line bg-bg2 px-4 py-3 text-[14px] text-sub">
-        학원 일정·시험 시즌에 맞춘 <b className="text-ink">주제 추천</b>은 PLUS 요금제 기능이에요. 지금은 아래에 주제를 직접 적어 글을 만들 수 있어요.{" "}
+        <b className="text-ink">주제 추천</b>은 PLUS 기능이에요.{" "}
         <a className="font-semibold text-brand-dark underline" href="#/billing">PLUS 보기</a>
       </p>
     );
@@ -90,12 +90,12 @@ export default function RecommendPanel({ busy, pickedKey, onPick }: { busy: bool
       </div>
 
       {res && !res.hasAcademyData.targets && (
-        <p className="mb-2 text-xs text-sub">설정 &gt; 커리큘럼/대상 학교에서 대상 학교를 등록하면 그 학교의 시험 일정(NEIS)에 맞춘 주제가 함께 추천됩니다.</p>
+        <p className="mb-2 text-xs text-sub">대상 학교를 등록하면 시험 일정에 맞춰 추천해요.</p>
       )}
       {!res ? (
         <Loader2 size={18} className="mx-auto my-6 animate-spin text-sub" />
       ) : res.items.length === 0 ? (
-        <p className="rounded-xl bg-white/80 px-4 py-3 text-[14px] text-sub ring-1 ring-line">조건에 맞는 추천 주제가 없습니다. 조건을 바꾸거나 아래에 직접 입력해 주세요.</p>
+        <p className="rounded-xl bg-white/80 px-4 py-3 text-[14px] text-sub ring-1 ring-line">맞는 주제가 없어요. 조건을 바꿔 보세요.</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {res.items.filter((r, i) => more || i < 4 || r.key === pickedKey).map((r) => {

@@ -296,17 +296,17 @@ export default function PublishView({
         sub={doc.topic}
         actions={
           <button className="btn" onClick={onBack}>
-            <ArrowLeft size={15} /> 편집으로 돌아가기
+            <ArrowLeft size={15} /> 편집
           </button>
         }
       />
-      <StepBar current={2} next="오른쪽 버튼으로 네이버 글쓰기에 보내고 발행하세요. 이 화면으로 돌아오면 완료 표시를 도와드려요." />
+      <StepBar current={2} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <div className="min-w-0 flex-1 lg:overflow-y-auto">
           <div className="mx-auto max-w-[760px] px-5 py-8 md:px-10">
             <p className="label">블로그 제목</p>
             <h2 className="mb-8 border-b border-line pb-6 text-[24px] font-semibold leading-snug">{doc.draft.title}</h2>
-            <p className="label">본문 미리보기 / 네이버에 붙여넣으면 이렇게 보입니다</p>
+            <p className="label">미리보기</p>
             <div className="blog-preview" dangerouslySetInnerHTML={{ __html: html }} />
           </div>
         </div>
@@ -328,8 +328,8 @@ export default function PublishView({
               </button>
               <p className="mt-2 text-[14px] leading-5 text-sub">
                 {ext
-                  ? "화면 오른쪽에 네이버 글쓰기 창이 열리고 제목/본문/이미지가 자동으로 들어갑니다. 발행은 직접 눌러 주세요. 안 되면 아래 “직접 옮기려면”을 펼쳐 주세요."
-                  : "처음 한 번만 무료 확장 프로그램을 추가하면, 다음부터는 버튼 하나로 네이버 글쓰기에 들어갑니다."}
+                  ? "네이버 글쓰기가 열리고 자동으로 채워져요. 발행은 직접 눌러 주세요."
+                  : "확장 프로그램을 한 번 설치하면 버튼 하나로 보내져요."}
               </p>
             </div>
           )}
@@ -340,7 +340,7 @@ export default function PublishView({
                 <ChevronDown size={16} className="text-sub transition-transform group-open:rotate-180" />
               </summary>
             <ol>
-              <Step n={1} done={!!done.open} title="네이버 글쓰기 화면 열기" desc="새 탭에서 네이버 블로그 글쓰기가 열립니다. 로그인이 필요할 수 있어요.">
+              <Step n={1} done={!!done.open} title="네이버 글쓰기 열기" desc="로그인이 필요할 수 있어요.">
                 <a
                   className={`btn w-full ${ext ? "" : "btn-primary"}`}
                   href={NAVER_WRITE_URL}
@@ -354,12 +354,12 @@ export default function PublishView({
                   <ExternalLink size={15} /> 네이버 글쓰기 열기
                 </a>
               </Step>
-              <Step n={2} done={!!done.title} title="제목 넣기" desc="복사한 뒤 네이버 글쓰기의 제목 칸에 붙여넣으세요.">
+              <Step n={2} done={!!done.title} title="제목 넣기" desc="제목 칸에 붙여넣으세요.">
                 <button className="btn w-full" onClick={() => copyText(doc.draft.title, "제목", "title")}>
                   <Copy size={15} /> 제목 복사
                 </button>
               </Step>
-              <Step n={3} done={!!done.body} title="본문 넣기" desc={`본문 칸을 한 번 클릭하고 붙여넣으세요. 글자 크기/정렬 같은 서식${images.length ? "과 이미지" : ""}도 함께 들어갑니다.`}>
+              <Step n={3} done={!!done.body} title="본문 넣기" desc="본문 칸을 클릭하고 붙여넣으세요.">
                 <button
                   className="btn w-full"
                   onClick={async () => {
@@ -382,7 +382,7 @@ export default function PublishView({
                       } else notify("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.");
                     }}
                   >
-                    붙여넣기가 안 되면: 이미지 빼고 본문만 복사
+                    이미지 빼고 복사
                   </button>
                 )}
               </Step>
@@ -390,10 +390,10 @@ export default function PublishView({
                 <Step
                   n={4}
                   done={!!done.images}
-                  title={`이미지가 빠졌다면 직접 넣기`}
+                  title="이미지 넣기"
                   desc={
                     <>
-                      붙여넣은 본문에 <b>[이미지 1 / 썸네일]</b> 같은 표시가 남아 있으면, 그 자리에 같은 번호의 이미지를 올리고 표시 문구는 지워 주세요.
+                      <b>[이미지 1]</b> 표시 자리에 같은 번호 이미지를 올려 주세요.
                     </>
                   }
                 >
@@ -403,15 +403,15 @@ export default function PublishView({
                     ))}
                   </ul>
                   <button className="btn w-full" disabled={!!zipping} onClick={() => zip("images")}>
-                    {zipping === "images" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 이미지 한 번에 받기 (.zip)
+                    {zipping === "images" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 이미지 받기 (.zip)
                   </button>
                 </Step>
               )}
               <Step
                 n={images.length > 0 ? 5 : 4}
                 done={!!done.tags}
-                title="해시태그 확인"
-                desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
+                title="해시태그"
+                desc="본문 끝에 이미 있어요."
               >
                 <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
@@ -421,18 +421,17 @@ export default function PublishView({
               <Step
                 n={images.length > 0 ? 6 : 5}
                 done={published}
-                title="최종 확인 후 발행"
+                title="발행"
                 desc={
                   <>
-                    네이버에서 임시저장 → 최종 확인 → 발행하세요.
-                    {settings.brand.name ? ` 에디터 상단 '장소'에서 "${settings.brand.name}"을 추가할 수 있습니다.` : ""}
+                    네이버에서 확인 후 발행하세요.
                   </>
                 }
               >
                 {published ? (
                   <>
                     <div className="flex items-center justify-between gap-2 text-[14px]">
-                      <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
+                      <span className="text-ok">발행 완료{doc.publishedAt ? ` · ${formatTime(doc.publishedAt)}` : ""}</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소
                       </button>
@@ -446,18 +445,16 @@ export default function PublishView({
                     <Check size={15} /> 네이버에 발행했어요
                   </button>
                 )}
-                <p className="text-xs text-sub">뚝딱은 네이버에 직접 게시하지 않습니다. 발행 여부는 직접 눌러 표시해 주세요.</p>
-              </Step>
+                              </Step>
             </ol>
             </details>
           ) : (
             <>
             <div className="border-b border-line px-5 py-4">
               <p className="text-[15px] font-semibold">이 순서대로 옮기세요</p>
-              <p className="mt-0.5 text-[14px] text-sub">버튼을 누른 단계에는 완료 표시가 붙습니다.</p>
             </div>
             <ol>
-              <Step n={1} done={!!done.open} title="네이버 글쓰기 화면 열기" desc="새 탭에서 네이버 블로그 글쓰기가 열립니다. 로그인이 필요할 수 있어요.">
+              <Step n={1} done={!!done.open} title="네이버 글쓰기 열기" desc="로그인이 필요할 수 있어요.">
                 <a
                   className={`btn w-full ${ext ? "" : "btn-primary"}`}
                   href={NAVER_WRITE_URL}
@@ -471,12 +468,12 @@ export default function PublishView({
                   <ExternalLink size={15} /> 네이버 글쓰기 열기
                 </a>
               </Step>
-              <Step n={2} done={!!done.title} title="제목 넣기" desc="복사한 뒤 네이버 글쓰기의 제목 칸에 붙여넣으세요.">
+              <Step n={2} done={!!done.title} title="제목 넣기" desc="제목 칸에 붙여넣으세요.">
                 <button className="btn w-full" onClick={() => copyText(doc.draft.title, "제목", "title")}>
                   <Copy size={15} /> 제목 복사
                 </button>
               </Step>
-              <Step n={3} done={!!done.body} title="본문 넣기" desc={`본문 칸을 한 번 클릭하고 붙여넣으세요. 글자 크기/정렬 같은 서식${images.length ? "과 이미지" : ""}도 함께 들어갑니다.`}>
+              <Step n={3} done={!!done.body} title="본문 넣기" desc="본문 칸을 클릭하고 붙여넣으세요.">
                 <button
                   className="btn w-full"
                   onClick={async () => {
@@ -499,7 +496,7 @@ export default function PublishView({
                       } else notify("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.");
                     }}
                   >
-                    붙여넣기가 안 되면: 이미지 빼고 본문만 복사
+                    이미지 빼고 복사
                   </button>
                 )}
               </Step>
@@ -507,10 +504,10 @@ export default function PublishView({
                 <Step
                   n={4}
                   done={!!done.images}
-                  title={`이미지가 빠졌다면 직접 넣기`}
+                  title="이미지 넣기"
                   desc={
                     <>
-                      붙여넣은 본문에 <b>[이미지 1 / 썸네일]</b> 같은 표시가 남아 있으면, 그 자리에 같은 번호의 이미지를 올리고 표시 문구는 지워 주세요.
+                      <b>[이미지 1]</b> 표시 자리에 같은 번호 이미지를 올려 주세요.
                     </>
                   }
                 >
@@ -520,15 +517,15 @@ export default function PublishView({
                     ))}
                   </ul>
                   <button className="btn w-full" disabled={!!zipping} onClick={() => zip("images")}>
-                    {zipping === "images" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 이미지 한 번에 받기 (.zip)
+                    {zipping === "images" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 이미지 받기 (.zip)
                   </button>
                 </Step>
               )}
               <Step
                 n={images.length > 0 ? 5 : 4}
                 done={!!done.tags}
-                title="해시태그 확인"
-                desc="해시태그는 본문 맨 끝에 이미 들어 있습니다. 네이버 태그 칸에 따로 넣으려면 복사하세요."
+                title="해시태그"
+                desc="본문 끝에 이미 있어요."
               >
                 <p className="text-[14px] leading-6">{tags}</p>
                 <button className="btn btn-sm" onClick={() => copyText(tags, "태그", "tags")}>
@@ -538,18 +535,17 @@ export default function PublishView({
               <Step
                 n={images.length > 0 ? 6 : 5}
                 done={published}
-                title="최종 확인 후 발행"
+                title="발행"
                 desc={
                   <>
-                    네이버에서 임시저장 → 최종 확인 → 발행하세요.
-                    {settings.brand.name ? ` 에디터 상단 '장소'에서 "${settings.brand.name}"을 추가할 수 있습니다.` : ""}
+                    네이버에서 확인 후 발행하세요.
                   </>
                 }
               >
                 {published ? (
                   <>
                     <div className="flex items-center justify-between gap-2 text-[14px]">
-                      <span className="text-ok">발행 완료로 표시함{doc.publishedAt ? ` / ${formatTime(doc.publishedAt)}` : ""} (직접 확인)</span>
+                      <span className="text-ok">발행 완료{doc.publishedAt ? ` · ${formatTime(doc.publishedAt)}` : ""}</span>
                       <button className="text-sub underline underline-offset-2" onClick={() => onConfirmPublished(false)}>
                         표시 취소
                       </button>
@@ -563,8 +559,7 @@ export default function PublishView({
                     <Check size={15} /> 네이버에 발행했어요
                   </button>
                 )}
-                <p className="text-xs text-sub">뚝딱은 네이버에 직접 게시하지 않습니다. 발행 여부는 직접 눌러 표시해 주세요.</p>
-              </Step>
+                              </Step>
             </ol>
             </>
           )}
@@ -609,7 +604,7 @@ export default function PublishView({
               <>
                 <p id="ext-title" className="text-[18px] font-bold">처음 한 번만 준비가 필요해요</p>
                 <p className="mt-1.5 text-[14px] leading-5 text-sub">
-                  네이버에 글을 자동으로 넣으려면 무료 크롬 확장 프로그램 “뚝딱 - 네이버 블로그로 보내기”가 필요합니다. 1분이면 끝나요.
+                  무료 크롬 확장 프로그램을 설치해요. 1분이면 끝나요.
                 </p>
                 <ol className="mt-4 space-y-3 rounded-xl bg-bg2 p-4 text-[14px] leading-5">
                   {[

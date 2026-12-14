@@ -112,7 +112,6 @@ export default function PlanReview({
   return (
     <section className="mt-4 w-full rounded-2xl bg-white/90 p-4 text-[14px] ring-1 ring-line" aria-label="콘텐츠 기획안">
       <p className="text-[15px] font-semibold">콘텐츠 기획안</p>
-      <p className="text-xs text-sub">확인하고 고친 뒤 글을 만드세요. 아래 공식 근거 밖의 제도·일정·수치는 글에 쓰지 않습니다.</p>
 
       <dl className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-[110px_1fr]">
         <dt className="text-sub">콘텐츠 목적</dt>

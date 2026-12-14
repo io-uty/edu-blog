@@ -379,7 +379,7 @@ export function ImageLightbox({
               </summary>
               <textarea className="field mt-2 resize-none text-xs" rows={3} value={item.copy.scene} onChange={(e) => setCopy({ scene: e.target.value })} />
               {!actions.illustrationEnabled && (
-                <p className="mt-1 text-xs text-sub">일러스트 생성은 서버에 이미지 API 키(OPENAI_API_KEY)를 설정하면 사용할 수 있습니다.</p>
+                <p className="mt-1 text-xs text-sub">일러스트 생성을 쓸 수 없어요.</p>
               )}
             </details>
             </>
@@ -564,12 +564,12 @@ export function DesignPanel({ items, actions }: { items: ImageItem[]; actions: I
   const sorted = sortImages(items);
   const line = lineOf(items);
   const slides = line && line !== "none" ? (list ?? []).filter((t) => t.deck === line).sort((a, b) => a.slide_no - b.slide_no) : [];
-  if (!items.length) return <p className="px-5 py-6 text-[14px] text-sub">이미지가 없습니다. 이미지 탭에서 먼저 만들어 주세요.</p>;
+  if (!items.length) return <p className="px-5 py-6 text-[14px] text-sub">이미지가 없어요.</p>;
   return (
     <div className="space-y-5 px-5 py-4 text-[14px]">
       <section>
         <p className="font-semibold">글 전체 템플릿 라인</p>
-        <p className="mb-2 text-xs text-sub">슬라이드 하나를 고르면 이 글의 모든 이미지가 같은 라인으로 바뀝니다. 글자 폰트는 템플릿 원래 폰트를 씁니다.</p>
+        <p className="mb-2 text-xs text-sub">고르면 모든 이미지가 이 라인으로 바뀌어요.</p>
         <TemplatePicker
           value={sorted.find((i) => i.templateId)?.templateId}
           defaultId={actions.design.templateId}
@@ -580,7 +580,7 @@ export function DesignPanel({ items, actions }: { items: ImageItem[]; actions: I
       {slides.length > 0 && (
         <section>
           <p className="font-semibold">이미지별 슬라이드</p>
-          <p className="mb-2 text-xs text-sub">같은 라인 안에서 이미지마다 다른 장을 고를 수 있습니다.</p>
+          <p className="mb-2 text-xs text-sub">이미지마다 다른 장을 고를 수 있어요.</p>
           <ul className="space-y-3">
             {sorted.map((it, idx) => (
               <li key={it.id} className="flex gap-3">

@@ -175,7 +175,7 @@ export default function ComposeView({
           maxLength={500}
           disabled={busy}
           onChange={(e) => setForm({ ...form, memo: e.target.value })}
-          placeholder="(선택) 현장 메모: 이번 주 수업/상담에서 있었던 일을 한두 줄 적으면 그 이야기를 중심으로 씁니다. 예) 중3 반 절반이 근의 공식에서 부호를 틀림"
+          placeholder="(선택) 현장 메모 예) 중3 반 절반이 근의 공식에서 부호를 틀림"
         />
 
         {!form.topic.trim() && !busy && exampleTopics.length > 0 && (
@@ -223,11 +223,11 @@ export default function ComposeView({
                 </li>
               ))}
             </ol>
-            {busy && <p className="mt-3 text-center text-xs text-sub">보통 1~2분 걸립니다. 이 화면을 벗어나지 말아 주세요.</p>}
+            {busy && <p className="mt-3 text-center text-xs text-sub">1~2분 걸려요. 화면을 닫지 마세요.</p>}
             {error && (
               <p className="mt-3 rounded-xl bg-err-soft px-4 py-3 text-[15px] leading-6 text-[#7a1020]" role="alert">
                 {error}
-                {canResume && <span className="text-sub"> 완료된 단계는 보존되어 있습니다.</span>}
+                {canResume && <span className="text-sub"> 끝난 단계는 남아 있어요.</span>}
               </p>
             )}
             {error && !busy && canResume && (

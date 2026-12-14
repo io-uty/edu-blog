@@ -25,4 +25,3 @@ export function buildChecks(q: Quality): CheckRow[] {
   ];
 }
 
-export const HUMAN_REVIEW_NOTICE = "사람이 직접 검수하는 과정이 필요합니다.";
