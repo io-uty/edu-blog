@@ -2376,6 +2376,15 @@ from (values
 where t.deck = v.deck
   and t.slide_no = (select min(slide_no) from public.card_templates c where c.deck = v.deck);
 
+-- ===== 20261214000001_plan_prices.sql =====
+-- BASIC·PLUS 월 가격과 한도(2026-12-14 결정). 판매(active)는 켜지 않는다:
+-- 토스 자동결제 live 키와 사업자 정보·약관이 준비되면 관리자 > 요금제에서 켠다
+-- (지금 켜면 운영의 test 키로 결제 없이 구독할 수 있다).
+-- 문자 한도는 20261211000002 의 값(100·500)을 그대로 둔다.
+-- 롤백: update public.plans set price = null, content_limit = null, image_limit = null where id in ('basic', 'plus');
+update public.plans set price = 24900, content_limit = 15, image_limit = 45, updated_at = now() where id = 'basic';
+update public.plans set price = 44900, content_limit = 40, image_limit = 200, updated_at = now() where id = 'plus';
+
 -- ===== 적용 기록 =====
 create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now());
 alter table public._bbolog_migrations enable row level security;
@@ -2423,6 +2432,7 @@ insert into public._bbolog_migrations (name) values
   ('20261213000003_content_plans_server_insert.sql'),
   ('20261213000004_cron_runs.sql'),
   ('20261213000005_content_plan_dates.sql'),
-  ('20261213000006_template_dedupe_names.sql')
+  ('20261213000006_template_dedupe_names.sql'),
+  ('20261214000001_plan_prices.sql')
 on conflict do nothing;
 commit;

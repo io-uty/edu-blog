@@ -10,6 +10,7 @@ PSQL=(psql "$DB_URL" -q -v ON_ERROR_STOP=1 -X)
 "${PSQL[@]}" -c "create table if not exists public._bbolog_migrations (name text primary key, applied_at timestamptz not null default now()); alter table public._bbolog_migrations enable row level security;"
 for f in supabase/migrations/*.sql; do
   name=$(basename "$f")
+  case "$name" in *" "[0-9]*.sql) echo "건너뜀  $name (iCloud 사본)"; continue ;; esac
   done_=$("${PSQL[@]}" -tA -c "select 1 from public._bbolog_migrations where name = '$name'")
   if [ "$done_" = "1" ]; then echo "건너뜀  $name (적용됨)"; continue; fi
   "${PSQL[@]}" -1 -f "$f" -c "insert into public._bbolog_migrations (name) values ('$name')"
