@@ -1,4 +1,4 @@
-// NEIS 교육정보 개방 포털에서 성동구 초·중·고 기본정보와 학사일정(지필평가·영어듣기평가·학력평가·수능·방학·개학)을 가져와 schools / school_events 에 넣는다.
+// NEIS 교육정보 개방 포털에서 성동구·광진구·동대문구 초·중·고 기본정보와 학사일정(지필평가·영어듣기평가·학력평가·수능·방학·개학)을 가져와 schools / school_events 에 넣는다.
 // 실행: node --env-file=.env.local scripts/schools/neis_sync.mjs [--year 2026] [--dry-run] [--name 행당]
 //   NEIS_API_KEY 가 없으면 NEIS 가 요청당 5건만 주므로, 학교명(--name)으로 찾은 학교 정보만 넣고 학사일정은 건너뛴다.
 import { createClient } from "@supabase/supabase-js";
@@ -10,7 +10,8 @@ const NAME = opt("--name", "");
 const DRY = args.includes("--dry-run");
 const KEY = process.env.NEIS_API_KEY ?? "";
 const OFFICE = "B10"; // 서울특별시교육청
-const DISTRICT = "성동구";
+const DISTRICTS = ["성동구", "광진구", "동대문구"]; // src/lib/academy.ts 의 SCHOOL_DISTRICTS 와 맞춘다
+const districtOf = (r) => DISTRICTS.find((d) => (r.ORG_RDNMA ?? "").includes(d));
 const HUB = "https://open.neis.go.kr/hub";
 
 async function neis(service, params) {
@@ -90,8 +91,8 @@ async function main() {
   const db = DRY ? null : createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   if (!KEY && !NAME) throw new Error("NEIS_API_KEY 가 없으면 --name 으로 학교명을 지정해야 합니다(키 없이 5건만 조회됨).");
   const infos = await neis("schoolInfo", { ATPT_OFCDC_SC_CODE: OFFICE, ...(NAME && { SCHUL_NM: NAME }) });
-  const schools = infos.filter((r) => TYPE[r.SCHUL_KND_SC_NM] && (r.ORG_RDNMA ?? "").includes(DISTRICT));
-  console.log(`학교 ${schools.length}곳 (${DISTRICT} 초·중·고)${KEY ? "" : " — 키 없음: 이름 검색 결과만"}`);
+  const schools = infos.filter((r) => TYPE[r.SCHUL_KND_SC_NM] && districtOf(r));
+  console.log(`학교 ${schools.length}곳 (${DISTRICTS.join("·")} 초·중·고)${KEY ? "" : " — 키 없음: 이름 검색 결과만"}`);
 
   for (const s of schools) {
     const row = {
@@ -100,7 +101,7 @@ async function main() {
       name: s.SCHUL_NM,
       school_type: TYPE[s.SCHUL_KND_SC_NM],
       region_sido: s.LCTN_SC_NM,
-      region_sigungu: DISTRICT,
+      region_sigungu: districtOf(s),
       region_dong: (s.ORG_RDNDA ?? "").match(/\(([^,)]+동)/)?.[1] ?? null,
       address: `${s.ORG_RDNMA ?? ""} ${s.ORG_RDNDA ?? ""}`.trim(),
       official_url: s.HMPG_ADRES || null,

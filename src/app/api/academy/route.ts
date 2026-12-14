@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CurriculumInput, ProgramInput, TargetInput } from "@/lib/academy";
+import { CurriculumInput, ProgramInput, SCHOOL_DISTRICTS, TargetInput } from "@/lib/academy";
 import { getSession, NO_TENANT_YET, SUPABASE_ENABLED, UNAUTHORIZED, type TenantSession } from "@/lib/supabase/server";
 
 const NO_DB = () => Response.json({ error: "학원 커리큘럼은 로그인(DB 연결) 상태에서만 저장할 수 있습니다." }, { status: 400 });
@@ -12,13 +12,13 @@ async function ctx(): Promise<{ s: TenantSession & { tenantId: string } } | { re
   return { s: s as TenantSession & { tenantId: string } };
 }
 
-/** 학원 커리큘럼·프로그램·대상 학교와, 고를 수 있는 성동구 학교 목록 */
+/** 학원 커리큘럼·프로그램·대상 학교와, 고를 수 있는 학교 목록(SCHOOL_DISTRICTS) */
 export async function GET() {
   const c = await ctx();
   if ("res" in c) return c.res;
   const { db, tenantId } = c.s;
   const [schools, targets, programs, curricula] = await Promise.all([
-    db.from("schools").select("id, name, school_type, region_dong").eq("region_sigungu", "성동구").eq("is_active", true).order("school_type").order("name"),
+    db.from("schools").select("id, name, school_type, region_sigungu, region_dong").in("region_sigungu", SCHOOL_DISTRICTS).eq("is_active", true).order("school_type").order("name"),
     db.from("academy_school_targets").select("id, school_id, target_grade, priority").eq("tenant_id", tenantId).order("priority"),
     db.from("academy_programs").select("id, program_name, category, school_level, grade_from, grade_to, description, strengths").eq("tenant_id", tenantId).order("created_at"),
     db

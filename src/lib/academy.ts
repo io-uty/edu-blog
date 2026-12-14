@@ -51,5 +51,7 @@ export const TargetInput = z.object({
 export type ProgramRow = z.infer<typeof ProgramInput> & { id: string };
 export type CurriculumRow = Omit<z.infer<typeof CurriculumInput>, "standard_ids"> & { id: string; standards: { id: string; code: string }[] };
 export type TargetRow = { id: string; school_id: string; target_grade: number | null; priority: number };
-export type SchoolOption = { id: string; name: string; school_type: SchoolLevel; region_dong: string | null };
+/** 대상 학교로 고를 수 있는 구. scripts/schools/neis_sync.mjs 의 DISTRICTS 와 맞춘다 */
+export const SCHOOL_DISTRICTS = ["성동구", "광진구", "동대문구"];
+export type SchoolOption = { id: string; name: string; school_type: SchoolLevel; region_sigungu: string | null; region_dong: string | null };
 export type StandardOption = { id: string; code: string; text: string; domain: string };

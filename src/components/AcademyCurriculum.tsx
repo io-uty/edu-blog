@@ -7,6 +7,7 @@ import {
   GRADES,
   LEVEL_LABEL,
   LEVEL_OF_GRADE,
+  SCHOOL_DISTRICTS,
   SchoolLevel,
   type CurriculumRow,
   type ProgramRow,
@@ -128,7 +129,7 @@ function Targets({ data, levels, busy, schoolName, run, remove }: Common & { sch
   return (
     <div>
       <p className="label">대상 학교</p>
-      <p className="mb-2 text-xs text-sub">학원 학생들이 주로 다니는 학교입니다. 여러 곳을 한 번에 고를 수 있어요. 이 학교의 시험 일정(NEIS)으로 글 주제를 추천합니다. 성동구 학교만 고를 수 있습니다.</p>
+      <p className="mb-2 text-xs text-sub">학원 학생들이 주로 다니는 학교입니다. 여러 곳을 한 번에 고를 수 있어요. 이 학교의 시험 일정(NEIS)으로 글 주제를 추천합니다. {SCHOOL_DISTRICTS.join("·")} 학교를 고를 수 있습니다.</p>
       <div className="max-h-[260px] overflow-y-auto rounded-xl bg-white px-3 py-2 ring-1 ring-line">
         {levels.map((lv) => {
           const list = data.schools.filter((s) => s.school_type === lv);
@@ -142,7 +143,7 @@ function Targets({ data, levels, busy, schoolName, run, remove }: Common & { sch
                     <input type="checkbox" className="h-4 w-4" checked={picked.has(s.id)} disabled={busy} onChange={(e) => toggle(s.id, e.target.checked)} />
                     <span>
                       {s.name}
-                      {s.region_dong ? <span className="text-sub"> ({s.region_dong})</span> : null}
+                      <span className="text-sub"> ({[s.region_sigungu, s.region_dong].filter(Boolean).join(" ")})</span>
                     </span>
                   </label>
                 ))}
