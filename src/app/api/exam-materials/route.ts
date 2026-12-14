@@ -42,23 +42,26 @@ const Meta = z.object({
   consent: z.literal("true"), // 학원이 이 자료를 분석에 쓸 권한이 있음을 확인
 });
 
-/** 시험지 업로드: 학원 전용(TENANT_PRIVATE)으로만 등록한다. 공개 전환은 운영자만. */
+const MAX_BYTES = 10 * 1024 * 1024;
+
+/** 시험지 등록: 학원 전용(TENANT_PRIVATE)으로만 등록한다. 공개 전환은 운영자만.
+ * 파일은 Vercel 요청 크기 한도(4.5MB)를 피하려고 브라우저가 서명 주소로 저장소에 바로 올린다(버킷이 10MB·형식을 다시 막는다). */
 export async function POST(req: Request) {
   const c = await ctx();
   if ("res" in c) return c.res;
   const { s } = c;
   if (s.role === "editor") return Response.json({ error: "시험 자료는 학원 관리자만 등록할 수 있습니다." }, { status: 403 });
-  const form = await req.formData().catch(() => null);
-  const file = form?.get("file");
-  const meta = Meta.safeParse(Object.fromEntries([...(form?.entries() ?? [])].filter(([k]) => k !== "file")));
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const { ext: rawExt, size, ...fields } = body ?? {};
+  const meta = Meta.safeParse(fields);
   if (!meta.success) return Response.json({ error: meta.error.issues.some((i) => i.path[0] === "consent") ? "자료 이용 권한을 확인해 주세요." : "학교·학년·학기·시험 종류를 확인해 주세요." }, { status: 400 });
-  if (!(file instanceof File)) return Response.json({ error: "시험지 파일을 올려 주세요." }, { status: 400 });
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (!MIME[ext] || file.type !== MIME[ext]) return Response.json({ error: "PDF, PNG, JPG 파일만 올릴 수 있습니다." }, { status: 400 });
-  if (file.size > 10 * 1024 * 1024) return Response.json({ error: "10MB 이하 파일만 올릴 수 있습니다." }, { status: 400 });
+  const ext = typeof rawExt === "string" ? rawExt.toLowerCase() : "";
+  if (!MIME[ext]) return Response.json({ error: "PDF, PNG, JPG 파일만 올릴 수 있습니다." }, { status: 400 });
+  if (typeof size !== "number" || size <= 0 || size > MAX_BYTES) return Response.json({ error: "10MB 이하 파일만 올릴 수 있습니다." }, { status: 400 });
 
   const m = { ...meta.data, consent: undefined }; // 동의 여부는 저장 컬럼이 아니다(rights_status 로 기록)
   delete m.consent;
+  const path = `${s.tenantId}/${randomUUID()}.${ext}`;
   const retention = new Date();
   retention.setFullYear(retention.getFullYear() + 1);
   const { data, error } = await s.db
@@ -71,6 +74,7 @@ export async function POST(req: Request) {
       visibility: "TENANT_PRIVATE",
       retention_until: retention.toISOString().slice(0, 10),
       created_by: s.user.id,
+      storage_path: path,
     })
     .select("id")
     .single();
@@ -80,15 +84,12 @@ export async function POST(req: Request) {
   }
   try {
     await ensureBucket();
-    const path = `${s.tenantId}/${data.id}-${randomUUID().slice(0, 8)}.${ext}`;
-    const up = await supabaseAdmin().storage.from(EXAM_BUCKET).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type });
+    const up = await supabaseAdmin().storage.from(EXAM_BUCKET).createSignedUploadUrl(path);
     if (up.error) throw up.error;
-    const u = await s.db.from("exam_materials").update({ storage_path: path }).eq("id", data.id);
-    if (u.error) throw u.error;
+    return Response.json({ ok: true, id: data.id, upload: { url: up.data.signedUrl, mime: MIME[ext] } });
   } catch (e) {
-    console.error("[exam:upload]", e);
+    console.error("[exam:upload-url]", e);
     await s.db.from("exam_materials").delete().eq("id", data.id); // 파일 없는 행을 남기지 않는다
-    return Response.json({ error: "파일을 저장하지 못했습니다." }, { status: 500 });
+    return Response.json({ error: "파일을 올릴 준비를 하지 못했습니다." }, { status: 500 });
   }
-  return Response.json({ ok: true, id: data.id });
 }

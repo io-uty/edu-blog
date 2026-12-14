@@ -75,10 +75,19 @@ export default function ExamMaterials({ notify }: { notify: (m: string) => void 
 
   const upload = async () => {
     if (!file) return;
-    const fd = new FormData();
-    Object.entries(f).forEach(([k, v]) => fd.append(k, String(v)));
-    fd.append("file", file);
-    if (await act("upload", () => fetch("/api/exam-materials", { method: "POST", body: fd }), "시험지를 등록했습니다. '분석'을 눌러 주세요.")) {
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const meta = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, String(v)]));
+    const send = async () => {
+      const r = await fetch("/api/exam-materials", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...meta, ext, size: file.size }) });
+      if (!r.ok) return r;
+      const j = await r.json();
+      // 서버를 거치지 않고 저장소로 바로 올린다(Vercel 요청 크기 한도 때문)
+      const up = await fetch(j.upload.url, { method: "PUT", headers: { "Content-Type": j.upload.mime }, body: file }).catch(() => null);
+      if (up?.ok) return new Response("{}");
+      await fetch(`/api/exam-materials/${j.id}`, { method: "DELETE" }); // 파일 없는 행을 남기지 않는다
+      return Response.json({ error: "파일을 올리지 못했습니다. 인터넷 연결을 확인해 주세요." }, { status: 502 });
+    };
+    if (await act("upload", send, "시험지를 등록했습니다. '분석'을 눌러 주세요.")) {
       setFile(null);
       setF({ ...f, exam_scope: "", consent: false });
     }
